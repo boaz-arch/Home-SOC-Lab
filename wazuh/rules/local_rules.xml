@@ -277,6 +277,35 @@
 
 </group>
 
+<!-- ========================= Antivirus (Sophos) ========================= -->
+<!-- Sophos Endpoint on REXY writes detections to the Application log as provider
+     "Sophos System Protection", event 42: File "<path>" belongs to virus/spyware '<name>'.
+     Parents: 60003 (Application channel) and its severity children 60600/60601/60602,
+     which catch every Application event first (Sophos detections are WARNING = 60601).
+     Found in live testing: with only 60003 as parent the EICAR test never alerted. -->
+<group name="windows,antivirus,sophos,homesoc,">
+
+  <rule id="100560" level="12">
+    <if_sid>60003, 60600, 60601, 60602</if_sid>
+    <field name="win.system.providerName" type="pcre2">(?i)^Sophos</field>
+    <field name="win.system.eventID">^42$</field>
+    <options>no_full_log</options>
+    <description>Sophos blocked malware: $(win.system.message)</description>
+    <group>antivirus,</group>
+  </rule>
+
+  <!-- Other Sophos events whose text says something was detected, blocked or cleaned -->
+  <rule id="100561" level="10">
+    <if_sid>60003, 60600, 60601, 60602</if_sid>
+    <field name="win.system.providerName" type="pcre2">(?i)^Sophos</field>
+    <field name="win.system.message" type="pcre2">(?i)(virus|spyware|malware|ransomware|exploit|\bPUA\b|threat|quarantin|blocked|cleaned up)</field>
+    <options>no_full_log</options>
+    <description>Sophos security event: $(win.system.message)</description>
+    <group>antivirus,</group>
+  </rule>
+
+</group>
+
 <!-- ============================ Noise reduction ============================ -->
 <group name="windows,sysmon,homesoc,">
 
