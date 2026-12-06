@@ -6,8 +6,9 @@
 # ossec.conf are replaced with REDACTED. Review the files before committing.
 set -euo pipefail
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
-C="${WAZUH_CONTAINER:-single-node-wazuh.manager-1}"
-DOCKER_DIR="${1:-${WAZUH_DOCKER_DIR:-}}"
+envval() { [ -f "$REPO/.env" ] && grep -E "^$1=" "$REPO/.env" | tail -1 | cut -d= -f2- | sed -E "s/^[\"']//; s/[\"']\$//" || true; }
+C="${WAZUH_CONTAINER:-$(envval WAZUH_CONTAINER)}"; C="${C:-single-node-wazuh.manager-1}"
+DOCKER_DIR="${1:-${WAZUH_DOCKER_DIR:-$(envval WAZUH_DOCKER_DIR)}}"
 OUT="$REPO/lab-export/$(date +%Y-%m-%d)"
 mkdir -p "$OUT/manager" "$OUT/docker"
 

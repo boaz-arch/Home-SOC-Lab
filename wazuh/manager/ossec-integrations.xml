@@ -14,8 +14,9 @@
 </integration>
 
 <integration>
-  <!-- Daily digest: plain PowerShell launches (rule 100500, level 3). -->
+  <!-- Daily digest: plain PowerShell launches (100500, and built-in 92027 =
+       PowerShell started from PowerShell). Neither is emailed on its own. -->
   <name>custom-email-digest</name>
-  <rule_id>100500</rule_id>
+  <rule_id>100500,92027</rule_id>
   <alert_format>json</alert_format>
 </integration>

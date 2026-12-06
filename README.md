@@ -113,7 +113,7 @@ and add to it instead of duplicating it. Level 10 and above emails immediately.
 
 | Rule | Level | Detects | MITRE |
 |---|---|---|---|
-| 100500 | 3 | Any PowerShell launch (no email, goes in the daily digest) | T1059.001 |
+| 100500 | 3 | Any PowerShell launch (no email, goes in the daily digest with built-in 92027) | T1059.001 |
 | 100501 | 12 | Encoded PowerShell (`-enc` and all its abbreviations) | T1059.001, T1027 |
 | 100502 | 12 | PowerShell downloading content (WebClient, iwr, BITS) | T1105 |
 | 100503 | 12 | PowerShell started by Office, mshta, wscript, rundll32, WMI | T1204.002 |
@@ -124,7 +124,7 @@ and add to it instead of duplicating it. Level 10 and above emails immediately.
 | 100521 | 14 | LSASS dump commands (comsvcs MiniDump, procdump -ma) | T1003.001 |
 | 100530 | 12 | Defender real-time protection turned off (event 5001) | T1562.001 |
 | 100531 | 12 | Defender exclusion added (event 5007) | T1562.001 |
-| 100532 | 12 | Commands that add exclusions or stop WinDefend | T1562.001 |
+| 100532, 100534 | 12 | Commands that add exclusions, disable protection or stop WinDefend | T1562.001 |
 | 100533 | 12 | Registry values that disable Defender | T1562.001 |
 | 100540 | 12 | Run key pointing to AppData, Temp, PowerShell, scripts | T1547.001 |
 | 100541 | 6 | Any new Run key value | T1547.001 |
@@ -152,7 +152,7 @@ Sysmon / PowerShell 4104 / Defender events
           v
     wazuh-integratord
        |                         |
-  level >= 10               rule 100500
+  level >= 10           rules 100500, 92027
        |                         |
   custom-email             custom-email-digest
   (one email now)          (queued, one email a day)
@@ -270,7 +270,7 @@ A `.env` on Windows is only needed for `tools/recent_alerts.py`
 ```bash
 git clone https://github.com/boaz-arch/home-soc-lab.git && cd home-soc-lab
 cp .env.example .env && nano .env
-./scripts/export_from_lab.sh "$WAZUH_DOCKER_DIR"   # keep a copy of what is there now
+./scripts/export_from_lab.sh            # keep a copy of what is there now (uses WAZUH_DOCKER_DIR)
 ./scripts/deploy_to_manager.sh                     # dry run: shows what changes
 ./scripts/deploy_to_manager.sh --apply             # backup, install, analysisd -t, restart
 docker exec -u wazuh single-node-wazuh.manager-1 \
@@ -283,8 +283,11 @@ alert arrives twice.
 
 ### 3. Windows endpoint (elevated PowerShell)
 
+`sysmon64 -c <file>` replaces the running Sysmon config, so save and compare the current one first:
+
 ```powershell
 .\endpoint\Enable-ScriptBlockLogging.ps1
+sysmon64.exe -c > $env:USERPROFILE\sysmon-current.txt     # what runs today
 sysmon64.exe -c .\endpoint\sysmon\sysmonconfig.xml
 ```
 

@@ -476,6 +476,9 @@ def spool(alert, cfg, throttled=False):
 
 
 def flush_digest(cfg, include_today=False):
+    if not (cfg.get("EMAIL_USER") and cfg.get("EMAIL_PASS")):
+        log("digest not sent: EMAIL_USER / EMAIL_PASS missing")
+        return 0
     today = dt.datetime.now(tz(cfg)).date().isoformat()
     sent = 0
     with Lock(".flush.lock"):
