@@ -113,9 +113,15 @@
     </mitre>
   </rule>
 
+  <!-- -EncodedCommand and every prefix PowerShell accepts (-e, -ec, -en ... -EncodedComman).
+       PowerShell also takes the Unicode dashes U+2013/2014/2015 as a parameter prefix, and
+       the payload may be quoted (Wazuh keeps the quote as \"). Wazuh compiles pcre2 WITHOUT
+       UTF mode, so the dashes are literal alternatives, not a [character class] (a class
+       would match their single bytes). This file must stay UTF-8. The pattern is the same
+       string as ENCODED_COMMAND_PATTERN in custom-email.py (tests/check_repo.py checks it). -->
   <rule id="100501" level="12">
     <if_sid>100500, 100506</if_sid>
-    <field name="win.eventdata.commandLine" type="pcre2">(?i)\s[-/]e(c|n|nc|nco|ncod|ncode|ncoded|ncodedcommand)?\s+[A-Za-z0-9+/=]{16,}</field>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)\s(?:[-/]|–|—|―)e(?:c|n(?:c(?:o(?:d(?:e(?:d(?:c(?:o(?:m(?:m(?:a(?:n(?:d)?)?)?)?)?)?)?)?)?)?)?)?)?\s+\\*["']?([A-Za-z0-9+/=]{16,})</field>
     <description>Encoded PowerShell command</description>
     <mitre>
       <id>T1059.001</id>
@@ -185,12 +191,16 @@
 <group name="windows,sysmon,credential_access,homesoc,">
 
   <!-- 92900 (built-in) already alerts on 0x1010 / 0x40. These are the
-       wider masks used by Mimikatz, procdump and comsvcs MiniDump. -->
+       wider masks used by Mimikatz, procdump and comsvcs MiniDump.
+       Exclusions are anchored to each program's real full path: matching on the
+       file name alone let C:\Users\x\svchost.exe through (masquerading, T1036).
+       taskmgr.exe is NOT excluded: its "Create dump file" on lsass.exe is itself
+       an LSASS dump. -->
   <rule id="100520" level="12">
     <if_group>sysmon_event_10</if_group>
     <field name="win.eventdata.targetImage" type="pcre2">(?i)\\+lsass\.exe$</field>
     <field name="win.eventdata.grantedAccess" type="pcre2">(?i)^0x(1410|1438|143a|1fffff|1f3fff|1f1fff|1f0fff|1010|0810)$</field>
-    <field name="win.eventdata.sourceImage" type="pcre2" negate="yes">(?i)(\\+MsMpEng\.exe|\\+MsSense\.exe|\\+wininit\.exe|\\+csrss\.exe|\\+svchost\.exe|\\+lsm\.exe|\\+wmiprvse\.exe|\\+taskmgr\.exe|\\+vmtoolsd\.exe|\\+Microsoft\\+Windows Defender\\+|\\+ossec-agent\\+)</field>
+    <field name="win.eventdata.sourceImage" type="pcre2" negate="yes">(?i)^C:\\+(Windows\\+System32\\+(wininit|csrss|svchost|lsm|wbem\\+WmiPrvSE)\.exe|ProgramData\\+Microsoft\\+Windows Defender\\+Platform\\+([^\\]+\\+)?[^\\]+\.exe|Program Files\\+Windows Defender\\+MsMpEng\.exe|Program Files\\+Windows Defender Advanced Threat Protection\\+MsSense\.exe|Program Files \(x86\)\\+ossec-agent\\+[^\\]+\.exe|Program Files\\+VMware\\+VMware Tools\\+vmtoolsd\.exe)$</field>
     <options>no_full_log</options>
     <description>LSASS memory opened by $(win.eventdata.sourceImage), possible credential dumping</description>
     <mitre>

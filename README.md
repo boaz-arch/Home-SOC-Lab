@@ -82,7 +82,7 @@ All custom rules are in [`wazuh/rules/local_rules.xml`](wazuh/rules/local_rules.
 |---|---|---|---|
 | 100500 | 3 | Any PowerShell launch (daily digest only) | T1059.001 |
 | 100506 | 3 | Same, for launches that built-in rules claim first (`cmd /c`, scripts, PowerShell-from-PowerShell) | T1059.001 |
-| 100501 | 12 | Encoded command (`-enc` and every abbreviation) | T1059.001, T1027 |
+| 100501 | 12 | Encoded command (`-e` ... `-EncodedCommand`, any prefix, with `-`, `/` or the Unicode dashes `–` `—` `―`, payload quoted or not) | T1059.001, T1027 |
 | 100502 | 12 | Downloads content (WebClient, `iwr`, BITS, `irm`) | T1105 |
 | 100503 | 12 | Started by Office, mshta, wscript, rundll32 or WMI | T1204.002 |
 | 100504 | 10 | Hidden window, `-ep bypass`, `iex` | T1564.003 |
@@ -92,7 +92,7 @@ All custom rules are in [`wazuh/rules/local_rules.xml`](wazuh/rules/local_rules.
 ### Credential access
 | Rule | Level | Detects | MITRE |
 |---|---|---|---|
-| 100520 | 12 | LSASS opened with dump-level access by an unknown process | T1003.001 |
+| 100520 | 12 | LSASS opened with dump-level access by anything except a few system programs at their real full path (a copied `svchost.exe` elsewhere is flagged; so is Task Manager's dump) | T1003.001 |
 | 100521 | 14 | LSASS dump commands (comsvcs MiniDump, procdump `-ma`) | T1003.001 |
 
 ### Defense evasion
@@ -160,7 +160,8 @@ Previews: [alert](docs/email-preview-alert.html) and [daily digest](docs/email-p
 |---|---|
 | Immediate email | Any alert of level 10 or higher |
 | Daily digest (07:00 Israel time) | Plain PowerShell launches (100500 / 100506), plus repeats held back by the throttle |
-| Not emailed | The same rule on the same machine within 5 minutes (`THROTTLE_SECONDS`). It goes to the digest instead. |
+| Not emailed | The same rule, machine **and command line / script block** within 5 minutes (`THROTTLE_SECONDS`). It goes to the digest instead. Level 13+ is never held back. |
+| At the top of the next digest | An alert whose own email failed (SMTP down, wrong password). The throttle is only armed after a successful send, so the next repeat is emailed again. |
 
 ---
 

@@ -23,6 +23,7 @@ because this runs under Wazuh's bundled framework Python.
 
 import base64
 import datetime as dt
+import hashlib
 import html
 import json
 import os
@@ -134,11 +135,15 @@ def load_env(path=ENV_FILE):
     return cfg
 
 
+class MailSettingsError(Exception):
+    """EMAIL_USER / EMAIL_PASS missing. An ordinary exception (not sys.exit) so a
+    caller that catches send failures also catches this and keeps the alert."""
+
+
 def require_mail_settings(cfg):
     missing = [k for k in ("EMAIL_USER", "EMAIL_PASS") if not cfg.get(k)]
     if missing:
-        log(f"missing settings {missing} in {ENV_FILE}")
-        sys.exit(ERR_CONFIG)
+        raise MailSettingsError(f"missing settings {missing} in {ENV_FILE}")
 
 
 def tz(cfg):
@@ -177,11 +182,24 @@ def truncate(text, limit=MAX_FIELD):
     return text if len(text) <= limit else text[:limit] + f" ... [{len(text) - limit} more characters]"
 
 
+# -EncodedCommand and every prefix PowerShell accepts (-e, -ec, -en ... -EncodedComman),
+# with "-", "/" or the Unicode dashes U+2013/2014/2015 PowerShell also takes as a
+# parameter prefix, and an optionally quoted payload (Wazuh keeps a quote as \").
+# The dashes are alternatives, not a [class], because Wazuh compiles pcre2 without
+# UTF mode. Rule 100501 uses this exact string (tests/check_repo.py checks it).
+ENCODED_COMMAND_PATTERN = (
+    r"(?i)\s(?:[-/]|" "–|—|―"
+    r")e(?:c|n(?:c(?:o(?:d(?:e(?:d(?:c(?:o(?:m(?:m(?:a(?:n(?:d)?)?)?)?)?)?)?)?)?)?)?)?)?"
+    r'''\s+\\*["']?([A-Za-z0-9+/=]{16,})'''
+)
+ENCODED_COMMAND_RE = re.compile(ENCODED_COMMAND_PATTERN)
+
+
 def decode_encoded_command(cmdline):
     """Decode the Base64 (UTF-16LE) payload of powershell -enc."""
     if not cmdline:
         return None
-    m = re.search(r"\s[-/]e(?:c|n|nc|ncodedcommand|ncoded|ncode|ncod|nco)?\s+([A-Za-z0-9+/=]{16,})", cmdline, re.I)
+    m = ENCODED_COMMAND_RE.search(cmdline)
     if not m:
         return None
     blob = m.group(1)
@@ -364,10 +382,23 @@ def build_digest_email(day, entries, cfg):
     ordered = sorted(groups.items(), key=lambda kv: -kv[1]["count"])
     suppressed = sum(1 for i in entries if i.get("throttled"))
     tooling = sum(1 for i in entries if i.get("tooling"))
+    # Alerts whose own email could not be sent. They were meant to be seen at once,
+    # so they lead the digest instead of hiding among the PowerShell launches.
+    failed = [i for i in entries if i.get("send_failed")]
 
     subject = f"[Digest] {len(entries)} low-priority events on {day}"
-    lines = [f"Daily digest for {day}", "",
-             f"{len(entries)} events on {len(by_agent)} machine(s), {len(ordered)} distinct commands."]
+    if failed:
+        subject += f" - {len(failed)} alert email(s) FAILED"
+    lines = [f"Daily digest for {day}", ""]
+    if failed:
+        lines += [f"!! {len(failed)} alert(s) could not be emailed when they fired. Review them first:", ""]
+        for i in failed:
+            lines.append(f"   {i.get('time', '')[:16].replace('T', ' ')}  {i.get('agent', '?')}  rule {i.get('rule_id')}"
+                         f"  level {i.get('level', '?')}  {i.get('description', '')}")
+            if i.get("command"):
+                lines.append(f"       {truncate(i['command'], 300)}")
+        lines.append("")
+    lines.append(f"{len(entries)} events on {len(by_agent)} machine(s), {len(ordered)} distinct commands.")
     if suppressed:
         lines.append(f"{suppressed} repeat high alerts were held back by the throttle and are listed here.")
     if tooling:
@@ -399,6 +430,18 @@ def build_digest_email(day, entries, cfg):
     if tooling:
         throttle_note += (f'<p style="color:#475467;">{tooling} events came from Claude Code&#39;s own PowerShell tool '
                           f'and were not emailed (QUIET_CLAUDE_TOOLING is on).</p>')
+    if failed:
+        items = "".join(
+            f'<li style="margin:4px 0;"><b>{e(i.get("description", ""))}</b> &middot; {e(i.get("agent", "?"))} &middot; '
+            f'rule {e(str(i.get("rule_id")))} &middot; level {e(str(i.get("level", "?")))} &middot; '
+            f'{e(i.get("time", "")[:16].replace("T", " "))}'
+            + (f'<div style="font-family:Consolas,Menlo,monospace;font-size:12px;word-break:break-all;">'
+               f'{e(truncate(i["command"], 300))}</div>' if i.get("command") else "")
+            + '</li>' for i in failed)
+        throttle_note = (f'<div style="margin:12px 0;padding:12px 14px;border-left:4px solid #b42318;background:#fef3f2;'
+                         f'color:#7a271a;"><div style="font-weight:700;">{len(failed)} alert(s) could not be emailed '
+                         f'when they fired. Review them first.</div><ul style="margin:6px 0 0;padding-left:18px;">'
+                         f'{items}</ul></div>') + throttle_note
     html_body = f"""<!DOCTYPE html>
 <html><body style="margin:0;padding:0;background:#f5f6f8;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f5f6f8;padding:24px 0;"><tr><td align="center">
@@ -482,7 +525,7 @@ def spool_path(day):
     return os.path.join(STATE_DIR, f"digest-{day}.jsonl")
 
 
-def spool(alert, cfg, throttled=False, tooling=False):
+def spool(alert, cfg, throttled=False, tooling=False, send_failed=False):
     f = alert_facts(alert)
     when = local_time(alert, cfg)
     data = (alert.get("data") or {}).get("win", {}).get("eventdata", {}) or {}
@@ -497,6 +540,7 @@ def spool(alert, cfg, throttled=False, tooling=False):
         "user": data.get("user", ""),
         "throttled": throttled,
         "tooling": tooling,
+        "send_failed": send_failed,
     }
     with Lock(".spool.lock"):
         # File by the day the alert was received, so a late alert never re-opens a
@@ -515,6 +559,19 @@ def flush_digest(cfg, include_today=False):
     with Lock(".flush.lock"):
         if not os.path.isdir(STATE_DIR):
             return 0
+        # A flush that crashed (killed, container stopped) mid-send leaves its batch
+        # as digest-<day>.jsonl.sending. We hold the flush lock, so no other flush is
+        # using it: merge it back into the day's spool, or it would never be retried
+        # and the next flush of that day would overwrite it.
+        for name in sorted(os.listdir(STATE_DIR)):
+            if re.fullmatch(r"digest-\d{4}-\d{2}-\d{2}\.jsonl\.sending", name):
+                leftover = os.path.join(STATE_DIR, name)
+                with Lock(".spool.lock"):
+                    with open(leftover[:-len(".sending")], "a", encoding="utf-8") as out, \
+                            open(leftover, encoding="utf-8") as src:
+                        out.write(src.read())
+                    os.remove(leftover)
+                log(f"re-queued unsent digest batch {name}")
         for name in sorted(os.listdir(STATE_DIR)):
             m = re.fullmatch(r"digest-(\d{4}-\d{2}-\d{2})\.jsonl", name)
             if not m or (m.group(1) >= today and not include_today):
@@ -547,30 +604,60 @@ def flush_digest(cfg, include_today=False):
     return sent
 
 
+# Critical alerts (level >= 13: LSASS dumps, offensive tooling, ransomware prep)
+# always email at once, however often they repeat.
+NEVER_THROTTLE_LEVEL = 13
+
+
+def throttle_key(alert):
+    """agent|rule|sha1(payload)[:12]: the same rule with a different command or
+    script block is a different event and still emails."""
+    f = alert_facts(alert)
+    data = (alert.get("data") or {}).get("win", {}).get("eventdata", {}) or {}
+    payload = str(data.get("commandLine") or data.get("scriptBlockText") or "")
+    digest = hashlib.sha1(payload.encode("utf-8", "replace")).hexdigest()[:12]
+    return f"{f['agent']}|{f['rule_id']}|{digest}"
+
+
+def _throttle_window(alert, cfg):
+    if alert_facts(alert)["level"] >= NEVER_THROTTLE_LEVEL:
+        return 0
+    return int(cfg.get("THROTTLE_SECONDS") or 0)
+
+
+def _read_throttle(path, now):
+    try:
+        with open(path, encoding="utf-8") as fh:
+            state = json.load(fh)
+    except (OSError, ValueError):
+        state = {}
+    return {k: v for k, v in state.items() if now - v < 86400}
+
+
 def throttled(alert, cfg):
-    """True if the same rule fired on the same agent within THROTTLE_SECONDS."""
-    window = int(cfg.get("THROTTLE_SECONDS") or 0)
+    """True if this exact event (see throttle_key) was emailed within THROTTLE_SECONDS.
+    Only reads the state: record_sent() arms the throttle after a successful send,
+    so a failed send never holds back the repeats."""
+    window = _throttle_window(alert, cfg)
     if window <= 0:
         return False
-    f = alert_facts(alert)
-    key = f"{f['agent']}|{f['rule_id']}"
+    now = time.time()
+    with Lock(".throttle.lock"):
+        last = _read_throttle(os.path.join(STATE_DIR, "throttle.json"), now).get(throttle_key(alert))
+    return bool(last and now - last < window)
+
+
+def record_sent(alert, cfg):
+    if _throttle_window(alert, cfg) <= 0:
+        return
     path = os.path.join(STATE_DIR, "throttle.json")
     now = time.time()
     with Lock(".throttle.lock"):
-        try:
-            with open(path, encoding="utf-8") as fh:
-                state = json.load(fh)
-        except (OSError, ValueError):
-            state = {}
-        state = {k: v for k, v in state.items() if now - v < 86400}
-        last = state.get(key)
-        if last and now - last < window:
-            return True
-        state[key] = now
+        state = _read_throttle(path, now)
+        state[throttle_key(alert)] = now
         with open(path + ".tmp", "w", encoding="utf-8") as fh:
             json.dump(state, fh)
         os.replace(path + ".tmp", path)
-    return False
 
 
 # Activity caused by Claude Code's own PowerShell tool while it works on this lab.
@@ -653,7 +740,12 @@ def main(argv):
     args = [a for a in argv[1:] if not a.startswith("--")]
 
     if "--test" in flags:
-        send(build_alert_email(SAMPLE_ALERT, cfg), cfg)
+        try:
+            send(build_alert_email(SAMPLE_ALERT, cfg), cfg)
+        except MailSettingsError as exc:
+            log(str(exc))
+            print(exc, file=sys.stderr)
+            sys.exit(ERR_CONFIG)
         print(f"Test email sent to {cfg['EMAIL_TO']}")
         return
     if "--flush-digest" in flags:
@@ -677,12 +769,21 @@ def main(argv):
         spool(alert, cfg, tooling=True)
         log(f"quiet: rule {alert_facts(alert)['rule_id']} came from Claude tooling, moved to digest")
         return
+    rule_id = alert_facts(alert)["rule_id"]
     if throttled(alert, cfg):
         spool(alert, cfg, throttled=True)
-        log(f"throttled rule {alert_facts(alert)['rule_id']} on {alert_facts(alert)['agent']}")
+        log(f"throttled rule {rule_id} on {alert_facts(alert)['agent']}")
         return
-    send(build_alert_email(alert, cfg), cfg)
-    log(f"email sent for rule {alert_facts(alert)['rule_id']} alert {alert.get('id')}")
+    try:
+        send(build_alert_email(alert, cfg), cfg)
+    except Exception as exc:
+        # Keep the alert: it leads the next digest, and the throttle stays unarmed
+        # so the next occurrence is emailed (and has another chance to get out).
+        spool(alert, cfg, send_failed=True)
+        log(f"send failed for rule {rule_id} alert {alert.get('id')}, kept for the digest: {exc!r}")
+        return
+    record_sent(alert, cfg)
+    log(f"email sent for rule {rule_id} alert {alert.get('id')}")
 
 
 if __name__ == "__main__":
