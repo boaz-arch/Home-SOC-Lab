@@ -217,12 +217,24 @@ def event_details(alert):
     decoded = decode_encoded_command(data.get("commandLine"))
     if decoded:
         rows.insert(2, ("Decoded command", "commandLine", truncate(decoded)))
-    if not rows and alert.get("full_log"):
-        rows.append(("Log", "commandLine", truncate(alert["full_log"])))
+    if not rows:
+        system = (alert.get("data") or {}).get("win", {}).get("system", {}) or {}
+        if system.get("message"):
+            # Events without named fields (e.g. antivirus detections): use the event text.
+            msg = str(system["message"]).strip().strip('"').replace("\\r\\n", "\n").replace("\\n", "\n")
+            rows.append(("Event", "commandLine", truncate(msg)))
+        elif alert.get("full_log"):
+            rows.append(("Log", "commandLine", truncate(alert["full_log"])))
     return rows
 
 
-def next_step(mitre_ids):
+ANTIVIRUS_STEP = ("Your antivirus caught this file. Check in the antivirus console that it was quarantined or "
+                  "deleted, and think about where it came from (download, email attachment, USB stick).")
+
+
+def next_step(mitre_ids, groups=()):
+    if "antivirus" in groups:
+        return ANTIVIRUS_STEP
     # NEXT_STEPS is ordered most specific first, so walk it, not the alert's IDs.
     for prefix, text in NEXT_STEPS.items():
         if any(tid.startswith(prefix) for tid in mitre_ids):
@@ -250,7 +262,7 @@ def build_alert_email(alert, cfg):
     when = local_time(alert, cfg)
     when_txt = when.strftime("%a %d %b %Y, %H:%M:%S %Z")
     details = event_details(alert)
-    step = next_step(f["mitre_ids"])
+    step = next_step(f["mitre_ids"], f["groups"])
     mitre_pairs = list(zip(f["mitre_ids"], f["mitre_techniques"] + [""] * len(f["mitre_ids"])))
     dashboard = (cfg.get("DASHBOARD_URL") or "").rstrip("/")
 
