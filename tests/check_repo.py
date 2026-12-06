@@ -472,6 +472,33 @@ check("wazuh-integratord is running" in deploy and "wazuh-analysisd is running" 
 check("for id in 61603" not in (ROOT / "docs/upgrade-4.14.md").read_text(encoding="utf-8"),
       "upgrade guide uses check_parents.sh, not a hard-coded ID list")
 
+# ---- Docs and presentation
+readme = (ROOT / "README.md").read_text(encoding="utf-8")
+spec2 = importlib.util.spec_from_file_location("attack_coverage", ROOT / "tools/attack_coverage.py")
+ac = importlib.util.module_from_spec(spec2)
+spec2.loader.exec_module(ac)
+layer_file = ROOT / "docs/attack-coverage.json"
+check(layer_file.exists() and layer_file.read_text(encoding="utf-8") == ac.render(ac.build_layer()),
+      "docs/attack-coverage.json matches a fresh run of tools/attack_coverage.py")
+check("docs/attack-coverage.json" in readme, "README links the ATT&CK Navigator layer")
+for name in ("alert", "digest"):
+    check(f"(docs/email-preview-{name}.png)" in readme and (ROOT / f"docs/email-preview-{name}.png").exists(),
+          f"README embeds docs/email-preview-{name}.png")
+badge = re.search(r"custom%20rules-(\d+)-", readme)
+check(badge is not None and int(badge.group(1)) == len(ids), f"rule-count badge says {len(ids)}")
+cron_line = next(l for l in (ROOT / "scripts/homesoc-digest.cron").read_text(encoding="utf-8").splitlines()
+                 if l and not l.startswith("#"))
+readme_cron = re.search(r"echo '(\d+ \d+) \* \* \* docker exec", readme)
+check(readme_cron is not None and cron_line.startswith(readme_cron.group(1) + " "),
+      "README crontab example and scripts/homesoc-digest.cron use the same time")
+reqs = [l for l in (ROOT / "requirements.txt").read_text(encoding="utf-8").splitlines() if l and not l.startswith("#")]
+check(bool(reqs) and all(re.fullmatch(r"[A-Za-z0-9_.-]+==[0-9][\w.]*", l) for l in reqs), "requirements.txt pins every version")
+agent_head = (ROOT / "endpoint/wazuh-agent/ossec.conf").read_text(encoding="utf-8")[:400]
+check("4.14.11" in agent_head, "agent ossec.conf header mentions the running agent version 4.14.11")
+lessons = readme[readme.find("## Lessons learned"):] if "## Lessons learned" in readme else ""
+check(all(i in lessons for i in ("92032", "92302", "60601", "92213", "logtest")),
+      "README Lessons learned covers 92032, 92302, 60601, 92213 and the logtest guard")
+
 # ---- Engine samples (tests/events): offline sanity. tests/logtest.sh runs them for real.
 def event_value(event, dotted):
     node = event

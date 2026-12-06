@@ -80,7 +80,7 @@ NEXT_STEPS = {
     "T1543": "Review the new service ('sc qc <name>'). Stop and delete it if you do not recognise it.",
     "T1546": "List WMI subscriptions with Get-WmiObject -Namespace root\\subscription -Class __EventFilter and remove unknown ones.",
     "T1105": "Check what was downloaded and from where. Block the URL if it is unknown and scan the downloaded file.",
-    "T1027": "Read the decoded command below. If you did not run it, look at the parent process to find what launched it.",
+    "T1027": "Read the decoded command above. If you did not run it, look at the parent process to find what launched it.",
     "T1059": "Read the command line. If you did not run it, look at the parent process and the user to find the source.",
 }
 

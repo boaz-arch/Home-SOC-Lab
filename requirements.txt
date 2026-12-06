@@ -1,2 +1,5 @@
-requests
-python-dotenv
+# Only for tools/recent_alerts.py (runs on Windows or Linux, outside Wazuh).
+# The manager integration (custom-email.py) uses the standard library only.
+# Optional, for PNG email previews: playwright (tests/render_email_preview.py).
+requests==2.32.5
+python-dotenv==1.2.4

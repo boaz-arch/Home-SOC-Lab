@@ -5,7 +5,7 @@ A home Security Operations Center built on **Wazuh 4.14**, **Sysmon** and
 rules mapped to MITRE ATT&CK, and emails a clear, readable alert when something
 suspicious happens. Low-priority activity is collected into one email a day.
 
-[![CI](https://github.com/boaz-arch/Home-SOC-Lab/actions/workflows/ci.yml/badge.svg)](https://github.com/boaz-arch/Home-SOC-Lab/actions/workflows/ci.yml) ![Wazuh](https://img.shields.io/badge/Wazuh-4.14.11-blue) ![Sysmon](https://img.shields.io/badge/Sysmon-15.x-informational) ![Rules](https://img.shields.io/badge/custom%20rules-24-success) ![MITRE](https://img.shields.io/badge/MITRE%20ATT%26CK-mapped-red)
+[![CI](https://github.com/boaz-arch/Home-SOC-Lab/actions/workflows/ci.yml/badge.svg)](https://github.com/boaz-arch/Home-SOC-Lab/actions/workflows/ci.yml) ![Wazuh](https://img.shields.io/badge/Wazuh-4.14.11-blue) ![Sysmon](https://img.shields.io/badge/Sysmon-15.x-informational) ![Rules](https://img.shields.io/badge/custom%20rules-36-success) ![MITRE](https://img.shields.io/badge/MITRE%20ATT%26CK-mapped-red)
 
 ---
 
@@ -21,8 +21,9 @@ suspicious happens. Low-priority activity is collected into one email a day.
 8. [Upgrading Wazuh](#upgrading-wazuh)
 9. [Repository layout](#repository-layout)
 10. [Troubleshooting](#troubleshooting)
-11. [Skills demonstrated](#skills-demonstrated)
-12. [Roadmap](#roadmap)
+11. [Lessons learned](#lessons-learned)
+12. [Skills demonstrated](#skills-demonstrated)
+13. [Roadmap](#roadmap)
 
 ---
 
@@ -76,6 +77,13 @@ edited on the PC for them.
 
 All custom rules are in [`wazuh/rules/local_rules.xml`](wazuh/rules/local_rules.xml)
 (IDs 100500-100599). **Level 10 and above sends an email right away.**
+
+ATT&CK coverage: [`docs/attack-coverage.json`](docs/attack-coverage.json) is a
+[MITRE ATT&CK Navigator](https://mitre-attack.github.io/attack-navigator/) layer
+built from the `<mitre>` tags (open it with *Open Existing Layer > Upload from
+local*). Each technique is coloured by the highest level of the rules that
+cover it. `python tools/attack_coverage.py` rebuilds it, and `check_repo.py`
+fails if the layer is out of date.
 
 ### PowerShell
 | Rule | Level | Detects | MITRE |
@@ -188,13 +196,19 @@ Each alert email contains:
 - **What to do**: a short, practical next step
 - an HTML version with a plain-text fallback
 
-Previews: [alert](docs/email-preview-alert.html) and [daily digest](docs/email-preview-digest.html)
-(open them in a browser; `python tests/render_email_preview.py` rebuilds them).
+| Alert email | Daily digest (with a failed send at the top) |
+|---|---|
+| ![Alert email preview](docs/email-preview-alert.png) | ![Daily digest preview](docs/email-preview-digest.png) |
+
+`python tests/render_email_preview.py` rebuilds the HTML previews
+([alert](docs/email-preview-alert.html), [digest](docs/email-preview-digest.html))
+and these PNGs. It renders them with Playwright, or with a local Chrome, Chromium
+or Edge running headless.
 
 | Sent as | When |
 |---|---|
 | Immediate email | Any alert of level 10 or higher |
-| Daily digest (07:00 Israel time) | Plain PowerShell launches (100500 / 100506), plus repeats held back by the throttle |
+| Daily digest (07:00 host time, Israel time on the lab host) | Plain PowerShell launches (100500 / 100506), plus repeats held back by the throttle |
 | Not emailed | The same rule, machine **and command line / script block** within 5 minutes (`THROTTLE_SECONDS`). It goes to the digest instead. Level 13+ is never held back. |
 | At the top of the next digest | An alert whose own email failed (SMTP down, wrong password). The throttle is only armed after a successful send, so the next repeat is emailed again. |
 
@@ -251,12 +265,14 @@ Here is what `deploy_to_manager.sh --apply` does, in order:
 7. Restarts the manager and waits up to 60 s for `wazuh-analysisd` and
    `wazuh-integratord` to run. If they don't, it prints a warning.
 
-Daily digest (pick one):
+Daily digest (pick one). Both run at 07:00 in the Docker host's local time zone,
+which on the lab host is Asia/Jerusalem. Check it with `timedatectl`. On a UTC host, use
+`0 5` instead (07:00 Israel time in winter; 08:00 in summer):
 
 ```bash
 sudo cp scripts/homesoc-digest.cron /etc/cron.d/homesoc-digest      # system cron
 # or as your own user (needs the docker group):
-( crontab -l; echo '0 5 * * * docker exec -u wazuh single-node-wazuh.manager-1 /var/ossec/framework/python/bin/python3 /var/ossec/integrations/custom-email.py --flush-digest' ) | crontab -
+( crontab -l; echo '0 7 * * * docker exec -u wazuh single-node-wazuh.manager-1 /var/ossec/framework/python/bin/python3 /var/ossec/integrations/custom-email.py --flush-digest' ) | crontab -
 ```
 
 ### 3. Windows endpoint (Administrator PowerShell)
@@ -369,12 +385,13 @@ scripts/export_from_lab.sh             snapshot the running lab, passwords redac
 scripts/claude-quiet.sh                toggle for alerts caused by Claude's tooling
 scripts/homesoc-digest.cron            daily digest schedule
 tools/recent_alerts.py                 list recent alerts from the indexer (TLS verified)
+tools/attack_coverage.py               builds docs/attack-coverage.json (ATT&CK Navigator layer)
 tests/check_repo.py                    offline checks (XML, regexes, email, digest, toggle)
 tests/events/                          one sample event per rule, with its expected rule ID
 tests/logtest.sh                       runs the samples through wazuh-logtest 4.14.11 in Docker
 tests/logtest_runner.py                the logtest client used inside that container
 .github/workflows/ci.yml               CI: checks, shellcheck, PSScriptAnalyzer, logtest
-tests/render_email_preview.py          rebuilds the email previews in docs/
+tests/render_email_preview.py          rebuilds the email previews (HTML + PNG) in docs/
 docs/testing.md                        how to test every rule
 docs/upgrade-4.14.md                   upgrade guide and rollback
 ```
@@ -390,6 +407,41 @@ docs/upgrade-4.14.md                   upgrade guide and rollback
 | Every alert arrives twice | The old `wazuh_file_email.py` service is still running. Run `sudo systemctl disable --now wazuh-alerts.service`. |
 | Too many emails while Claude is working | `./scripts/claude-quiet.sh on 4` |
 | Manager will not start after a rule change | The deploy script rolls back automatically. To check by hand, run `docker exec single-node-wazuh.manager-1 /var/ossec/bin/wazuh-analysisd -t`. |
+
+---
+
+## Lessons learned
+
+**A rule that is never reached looks exactly like a rule that works.** Wazuh
+raises no error when a custom rule loses to a built-in sibling. The alert just
+never comes. Each of these was found in live testing or by the engine test suite:
+
+| Built-in | What it did | Fix |
+|---|---|---|
+| 92032 (`cmd /c`, level 3) | `cmd /c powershell -enc ...` matched 92032 before 100500 (also level 3, but loaded later), so 100501 never ran | 100506 hangs PowerShell back off 92032 and the other low-level built-ins (92027, 92028, 92065, 92007, 92021) |
+| 92302 (Run key via `reg.exe`) | `reg add ...\Run` matched 92302, a child of 92300, so 100540 (child of 92300 only) never saw it | 100540 has both 92300 and 92302 as parents |
+| 60601 (Application warning) | Sophos event 42 is a warning, so 60601 claimed it before anything hanging off 60003 | 100560/100561 hang off 60003 and 60600-60602 |
+| 92213 (file in `AppData\Local\Temp`, level 15) | Every PowerShell start writes `__PSScriptPolicyTest_*.ps1`, so every launch emailed as critical | 100550 (level 0) silences only that exact file from `powershell.exe` |
+
+What the engine tests taught on top of that:
+
+- **Siblings are tried highest level first**, and in file order only among
+  equal levels (`_OS_AddRule` in `rules_list.c`). A level-12 rule beats the
+  level-3 92032, but a level-3 rule loses to every level-3 built-in that loads
+  before it.
+- **A child replaces its parent's alert, level included.** Making the level-3
+  100506 a child of `sysmon_eid1_detections` would have turned the level-13
+  Defender tampering alerts (92009-92015) into digest entries.
+- **Wazuh's PCRE2 is not in UTF mode.** `[–—―]` would match single bytes, so
+  100501 lists the Unicode dashes as separate alternatives.
+- **`wazuh-logtest` does not run Windows events through the eventchannel
+  decoder.** The test container switches rule 60000 to `decoded_as json`, as
+  Wazuh's own ruleset tests do.
+
+The guard: [`tests/logtest.sh`](tests/logtest.sh) runs one sample per rule,
+plus every trap above, through the real 4.14.11 engine in CI. A rule change
+that lets a built-in claim the event first now fails the build before it
+reaches the manager.
 
 ---
 
