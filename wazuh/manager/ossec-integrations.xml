@@ -1,0 +1,22 @@
+<!--
+  Add these blocks inside <ossec_config> of the manager's ossec.conf.
+  With wazuh-docker that file is single-node/config/wazuh_cluster/wazuh_manager.conf.
+  scripts/deploy_to_manager.sh inserts them for you (once) if they are missing.
+
+  Remove any old email loop (wazuh_file_email.py) once this is live,
+  otherwise you get every alert twice.
+-->
+<integration>
+  <!-- Immediate email: every alert of level 10 or higher. -->
+  <name>custom-email</name>
+  <level>10</level>
+  <alert_format>json</alert_format>
+</integration>
+
+<integration>
+  <!-- Daily digest: plain PowerShell launches (100500, and 100506 = PowerShell
+       started via cmd /c or another PowerShell). Neither is emailed on its own. -->
+  <name>custom-email-digest</name>
+  <rule_id>100500,100506</rule_id>
+  <alert_format>json</alert_format>
+</integration>

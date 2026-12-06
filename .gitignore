@@ -28,3 +28,7 @@ sent_alerts*.json
 .DS_Store
 .vscode/
 .idea/
+
+# Local exports and backups from the lab (review before committing)
+lab-export/
+backups/

@@ -1,0 +1,4 @@
+# Daily PowerShell digest email at 07:00 (host local time).
+# Install on the Docker host:  sudo cp scripts/homesoc-digest.cron /etc/cron.d/homesoc-digest
+# Change the container name if yours differs.
+0 7 * * * root docker exec -u wazuh single-node-wazuh.manager-1 /var/ossec/framework/python/bin/python3 /var/ossec/integrations/custom-email.py --flush-digest >> /var/log/homesoc-digest.log 2>&1
