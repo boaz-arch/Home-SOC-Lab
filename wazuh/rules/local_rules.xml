@@ -276,3 +276,19 @@
   </rule>
 
 </group>
+
+<!-- ============================ Noise reduction ============================ -->
+<group name="windows,sysmon,homesoc,">
+
+  <!-- Every PowerShell start writes a throwaway __PSScriptPolicyTest_xxxxxxxx.xxx.ps1
+       to the user's Temp folder (AppLocker policy probe). Built-in 92213 rates that
+       level 15 "executable dropped in malware folder". Only this exact file name,
+       written by powershell.exe into AppData\Local\Temp, is silenced. -->
+  <rule id="100550" level="0">
+    <if_sid>92213</if_sid>
+    <field name="win.eventdata.image" type="pcre2">(?i)\+(powershell|pwsh)\.exe$</field>
+    <field name="win.eventdata.targetFilename" type="pcre2">(?i)\+AppData\+Local\+Temp\+__PSScriptPolicyTest_[a-z0-9]{8}\.[a-z0-9]{3}\.ps1$</field>
+    <description>PowerShell script policy test file (benign)</description>
+  </rule>
+
+</group>

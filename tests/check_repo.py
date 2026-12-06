@@ -92,6 +92,8 @@ check(matches(100540,"win.eventdata.details", r"C:\Users\bob\AppData\Roaming\up.
 check(matches(100543, "win.eventdata.commandLine", r'schtasks /create /tn x /tr "powershell -c calc" /sc onlogon'), "100543 matches powershell task")
 check(not matches(100520, "win.eventdata.sourceImage", r"C:\ProgramData\Microsoft\Windows Defender\Platform\4.18\MsMpEng.exe"), "100520 excludes Defender")
 check(matches(100520, "win.eventdata.sourceImage", r"C:\Users\bob\Downloads\mimikatz.exe"), "100520 flags unknown process")
+check(matches(100550, "win.eventdata.targetFilename", r"C:\\Users\\Boaz\\AppData\\Local\\Temp\\__PSScriptPolicyTest_ab12cd34.x1y.ps1"), "100550 matches the PowerShell policy test file")
+check(not matches(100550, "win.eventdata.targetFilename", r"C:\Users\Boaz\AppData\Local\Temp\evil.ps1"), "100550 does not silence other Temp files")
 # Wazuh's eventchannel decoder doubles backslashes; rules must match both forms.
 check(matches(100520, "win.eventdata.targetImage", r"C:\\Windows\\System32\\lsass.exe"), "100520 matches doubled backslashes")
 check(not matches(100520, "win.eventdata.sourceImage", r"C:\\ProgramData\\Microsoft\\Windows Defender\\Platform\\MsMpEng.exe"), "100520 exclusion works with doubled backslashes")

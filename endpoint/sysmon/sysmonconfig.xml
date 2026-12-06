@@ -84,6 +84,13 @@
       </FileCreate>
     </RuleGroup>
 
+    <!-- PowerShell writes a throwaway __PSScriptPolicyTest_*.ps1 on every start: drop it. -->
+    <RuleGroup name="FileCreateNoise" groupRelation="or">
+      <FileCreate onmatch="exclude">
+        <TargetFilename condition="contains">\__PSScriptPolicyTest_</TargetFilename>
+      </FileCreate>
+    </RuleGroup>
+
     <!-- Events 12/13/14: registry. REQUIRED for persistence (92300, 92307, 100540-100544)
          and Defender tampering (100533). -->
     <RuleGroup name="RegistryEvent" groupRelation="or">
