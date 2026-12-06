@@ -107,156 +107,105 @@ Sysmon events were forwarded to Wazuh through the installed Wazuh Agent.
 
 # Custom Detection Rules
 
-## Rule 100500
+All custom rules live in [`wazuh/rules/local_rules.xml`](wazuh/rules/local_rules.xml)
+(IDs 100500-100599). They were checked against the Wazuh 4.9.2 built-in ruleset
+and add to it instead of duplicating it. Level 10 and above emails immediately.
 
-### PowerShell Execution Detection
+| Rule | Level | Detects | MITRE |
+|---|---|---|---|
+| 100500 | 3 | Any PowerShell launch (no email, goes in the daily digest) | T1059.001 |
+| 100501 | 12 | Encoded PowerShell (`-enc` and all its abbreviations) | T1059.001, T1027 |
+| 100502 | 12 | PowerShell downloading content (WebClient, iwr, BITS) | T1105 |
+| 100503 | 12 | PowerShell started by Office, mshta, wscript, rundll32, WMI | T1204.002 |
+| 100504 | 10 | PowerShell with `-w hidden`, `-ep bypass`, `iex` | T1564.003 |
+| 100510 | 14 | Script block (4104) with Mimikatz, AMSI bypass, PowerSploit, Kerberoast | T1003, T1562.001 |
+| 100511 | 12 | Script block (4104) download-and-execute cradle | T1105 |
+| 100520 | 12 | LSASS opened with dump-level access by an unknown process | T1003.001 |
+| 100521 | 14 | LSASS dump commands (comsvcs MiniDump, procdump -ma) | T1003.001 |
+| 100530 | 12 | Defender real-time protection turned off (event 5001) | T1562.001 |
+| 100531 | 12 | Defender exclusion added (event 5007) | T1562.001 |
+| 100532 | 12 | Commands that add exclusions or stop WinDefend | T1562.001 |
+| 100533 | 12 | Registry values that disable Defender | T1562.001 |
+| 100540 | 12 | Run key pointing to AppData, Temp, PowerShell, scripts | T1547.001 |
+| 100541 | 6 | Any new Run key value | T1547.001 |
+| 100542 | 8 | Scheduled task created | T1053.005 |
+| 100543 | 12 | Scheduled task running PowerShell or from a user folder | T1053.005 |
+| 100544 | 12 | Service installed from a suspicious path | T1543.003 |
+| 100545 | 12 | WMI event subscription (fileless persistence) | T1546.003 |
 
-Detects PowerShell execution through Sysmon Process Create events.
-
-### Use Case
-
-Attackers commonly use PowerShell for:
-
-- Command execution
-- Credential access
-- Persistence
-- Lateral movement
-- Malware delivery
-
-### MITRE ATT&CK
-
-```text
-T1059.001 - PowerShell
-```
-
----
-
-## Rule 100501
-
-### Encoded PowerShell Detection
-
-Detects execution of Base64-encoded PowerShell commands.
-
-### Example
-
-```powershell
-powershell.exe -enc ZQBjAGgAbwAgAHQAZQBzAHQA
-```
-
-### MITRE ATT&CK
-
-```text
-T1059.001 - PowerShell
-T1027 - Obfuscated Files or Information
-```
+How to trigger each one safely, and which Atomic Red Team tests to run:
+[docs/testing.md](docs/testing.md).
 
 ---
 
 # Alerting Workflow
 
-The automated notification workflow operates as follows:
-
 ```text
-PowerShell Activity
+Sysmon / PowerShell 4104 / Defender events
           |
           v
-      Sysmon
+    Wazuh Agent  (channels pushed from wazuh/shared/default/agent.conf)
           |
           v
-    Wazuh Agent
+    Wazuh Manager  -- local_rules.xml
           |
           v
-    Wazuh Manager
-          |
-          v
-   alerts.json
-          |
-          v
- Python Monitoring Script
-          |
-          v
-     Gmail SMTP
-          |
-          v
- Email Notification
+    wazuh-integratord
+       |                         |
+  level >= 10               rule 100500
+       |                         |
+  custom-email             custom-email-digest
+  (one email now)          (queued, one email a day)
+       \_________________________/
+                   |
+              Gmail SMTP (TLS verified)
 ```
+
+The email is sent by a native Wazuh integration
+([`wazuh/integrations/custom-email.py`](wazuh/integrations/custom-email.py))
+that runs inside the manager for every matching alert. That replaces the old
+scripts:
+
+* `wazuh_file_email.py` polled the last 100 lines of `alerts.json` every 30
+  seconds through `docker exec`. It missed alerts in bursts, re-sent everything
+  after a restart and needed Docker access.
+* `wazuh_alert_email.py` called `/alerts` on the Wazuh API. That endpoint does
+  not exist in Wazuh 4.x (alerts are in the indexer), and it turned TLS
+  verification off. [`tools/recent_alerts.py`](tools/recent_alerts.py) now
+  queries the indexer, with TLS verified.
+
+### The email
+
+Each alert email has a colour-coded severity banner, the machine, local time,
+rule, MITRE techniques (linked), the command line and parent process, the
+decoded text of `-enc` commands, and a short "what to do" step. It is sent as
+HTML with a plain-text version. A repeat of the same rule on the same machine
+within 5 minutes is not emailed again but listed in the digest.
+
+Open [docs/email-preview-alert.html](docs/email-preview-alert.html) and
+[docs/email-preview-digest.html](docs/email-preview-digest.html) in a browser
+to see the layout; `python tests/render_email_preview.py` rebuilds them.
 
 ---
 
-# Automated Email Alerting
-
-A custom Python script continuously monitors:
+# Repository layout
 
 ```text
-/var/ossec/logs/alerts/alerts.json
+wazuh/rules/local_rules.xml          custom detection rules (manager)
+wazuh/integrations/custom-email*     email integration + digest (manager)
+wazuh/manager/ossec-integrations.xml <integration> blocks for ossec.conf
+wazuh/shared/default/agent.conf      pushes PowerShell 4104 + Defender channels to agents
+endpoint/sysmon/sysmonconfig.xml     Sysmon config the rules rely on
+endpoint/wazuh-agent/ossec.conf      agent config exported from REXY (manager IP removed)
+endpoint/Enable-ScriptBlockLogging.ps1  turns on PowerShell event 4104
+scripts/deploy_to_manager.sh         backup, install, config test, restart (dry run by default)
+scripts/export_from_lab.sh           snapshot the running lab's config, passwords redacted
+scripts/homesoc-digest.cron          sends the daily digest at 07:00
+tools/recent_alerts.py               list recent alerts from the indexer
+tests/check_repo.py                  offline checks: XML, rule regexes, email + digest logic
+docs/testing.md                      how to test every rule, Atomic Red Team mapping
+docs/upgrade-4.14.md                 upgrade path 4.9.2 -> 4.14.11
 ```
-
-Email notifications are generated for:
-
-- Rule 100500
-- Rule 100501
-- High severity alerts (Level 10+)
-
-### Alert Information Included
-
-- Rule ID
-- Alert Description
-- Agent Name
-- Severity Level
-- Timestamp
-
----
-
-# Example Alert
-
-Subject:
-
-```text
-Wazuh Alert 100501
-```
-
-Email Body:
-
-```text
-WAZUH ALERT
-
-Agent: REXY
-
-Rule ID: 100501
-
-Description:
-Custom Detection: Encoded PowerShell Command
-
-Level: 12
-```
-
----
-
-# Detection Validation
-
-Tested using:
-
-```powershell
-powershell.exe -enc ZQBjAGgAbwAgAHQAZQBzAHQA
-```
-
-Expected Outcome:
-
-```text
-Sysmon Event Generated
-        +
-Wazuh Alert Created
-        +
-Email Notification Sent
-```
-
-Result:
-
-✅ Detection Successful
-
-✅ Alert Generated
-
-✅ Email Delivered
 
 ---
 
@@ -298,34 +247,68 @@ Result:
 
 # Setup
 
-Credentials and settings live in a local `.env` file that is never committed (`.gitignore` excludes it).
+### 1. Passwords
+
+All passwords go in a `.env` file, made from the template. Git never commits it.
 
 ```bash
-python3 -m venv venv
-source venv/bin/activate
-pip install -r requirements.txt
-cp .env.example .env    # then edit .env with your real values
-python wazuh_file_email.py
+cp .env.example .env      # then edit .env
 ```
 
-Use a Gmail App Password for `EMAIL_PASS`, and change the Wazuh default passwords before setting `WAZUH_PASS`.
+The `.env` that matters for email is the one **on the Docker host** (the Ubuntu
+machine running the Wazuh manager), next to this repo's checkout there. Fill in
+`EMAIL_USER`, `EMAIL_PASS` (a Gmail App Password), and optionally `EMAIL_TO`,
+`ALERT_TIMEZONE`, `DASHBOARD_URL` and `WAZUH_DOCKER_DIR`. The deploy script
+copies only the mail settings into the container
+(`/var/ossec/etc/custom-email.env`, readable by root and the wazuh group only).
+
+A `.env` on Windows is only needed for `tools/recent_alerts.py`
+(`INDEXER_*`, `WAZUH_CA_CERT`).
+
+### 2. Manager (Docker host)
+
+```bash
+git clone https://github.com/boaz-arch/home-soc-lab.git && cd home-soc-lab
+cp .env.example .env && nano .env
+./scripts/export_from_lab.sh "$WAZUH_DOCKER_DIR"   # keep a copy of what is there now
+./scripts/deploy_to_manager.sh                     # dry run: shows what changes
+./scripts/deploy_to_manager.sh --apply             # backup, install, analysisd -t, restart
+docker exec -u wazuh single-node-wazuh.manager-1 \
+  /var/ossec/framework/python/bin/python3 /var/ossec/integrations/custom-email.py --test
+sudo cp scripts/homesoc-digest.cron /etc/cron.d/homesoc-digest
+```
+
+Then stop the old `wazuh_file_email.py` loop if it is still running, or every
+alert arrives twice.
+
+### 3. Windows endpoint (elevated PowerShell)
+
+```powershell
+.\endpoint\Enable-ScriptBlockLogging.ps1
+sysmon64.exe -c .\endpoint\sysmon\sysmonconfig.xml
+```
+
+### 4. Check
+
+```bash
+python3 tests/check_repo.py
+```
+
+Then work through [docs/testing.md](docs/testing.md).
+
+---
+
+# Upgrading Wazuh
+
+The lab runs 4.9.2. The path to 4.14.11 (manager first, then agents) is in
+[docs/upgrade-4.14.md](docs/upgrade-4.14.md).
 
 ---
 
 # Future Improvements
 
-- Microsoft Teams Notifications
-- Slack Integration
-- VirusTotal Enrichment
-- Threat Intelligence Integration
-- Active Response Automation
-- Custom Dashboard Visualizations
-- Additional MITRE ATT&CK Detections
-- IOC Detection Rules
-- Persistence Detection
-- Lateral Movement Detection
-
----
-
-
-
+- Microsoft Teams or Slack notifications (a second integration block)
+- VirusTotal enrichment (built-in Wazuh integration)
+- Active Response: isolate the host on LSASS dump alerts
+- Custom dashboard visualizations
+- Lateral movement detection

@@ -1,0 +1,5 @@
+#!/bin/sh
+# Wazuh integratord entry point: sends one formatted email per alert.
+# Called as: custom-email <alert_file> <api_key> <hook_url>
+WAZUH_HOME="$(cd "$(dirname "$0")/.." && pwd -P)"
+exec "${WAZUH_HOME}/framework/python/bin/python3" "${WAZUH_HOME}/integrations/custom-email.py" "$@"
