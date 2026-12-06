@@ -175,9 +175,10 @@ The custom rules therefore also hang off those built-ins:
 
 A level-12 custom rule such as 100532 is tried before the level-3 92032 anyway.
 
-Live testing found each of these cases, and the comments in the rule file
-explain each one. The rule parents were checked against both the 4.9.2 and
-4.14.11 rulesets.
+Live testing or the engine test suite found each of these cases, and the
+comments in the rule file explain each one. Every built-in parent (31 of them)
+was checked against the 4.14.11 ruleset with `scripts/check_parents.sh`, which
+the deploy script runs again on every deploy.
 
 ---
 

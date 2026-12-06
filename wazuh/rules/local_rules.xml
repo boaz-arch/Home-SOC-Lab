@@ -6,8 +6,9 @@
   Run scripts/export_from_lab.sh first and diff against this file, so nothing
   else you added on the manager is lost. Duplicate rule IDs stop the manager.
 
-  Parent rule IDs, group names and win.eventdata.* field names were checked
-  against the Wazuh v4.9.2 ruleset:
+  Parent rule IDs and group names are checked against the manager's ruleset
+  by scripts/check_parents.sh on every deploy (all present in v4.14.11).
+  Originally checked against the Wazuh v4.9.2 ruleset:
     sysmon_event1 / sysmon_event_10 / sysmon_event_13  (0595-win-sysmon_rules.xml)
     61647-61649  Sysmon events 19-21, WMI               (0595-win-sysmon_rules.xml)
     91802        PowerShell 4104 script block           (0915-win-powershell_rules.xml)
