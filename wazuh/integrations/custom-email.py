@@ -414,10 +414,22 @@ def make_message(cfg, subject, text, html_body, high_priority=False):
     return msg
 
 
+CA_BUNDLES = [  # Wazuh's bundled Python looks in /usr/local/ssl, which is empty
+    "/etc/pki/tls/certs/ca-bundle.crt",      # wazuh-manager image (Amazon Linux)
+    "/etc/ssl/certs/ca-certificates.crt",    # Debian / Ubuntu
+    "/etc/ssl/cert.pem",
+]
+
+
+def tls_context(cfg):
+    cafile = cfg.get("SMTP_CA_FILE") or next((p for p in CA_BUNDLES if os.path.exists(p)), None)
+    return ssl.create_default_context(cafile=cafile)
+
+
 def send(msg, cfg):
     require_mail_settings(cfg)
     host, port = cfg["SMTP_HOST"], int(cfg["SMTP_PORT"])
-    context = ssl.create_default_context()
+    context = tls_context(cfg)
     if port == 465:
         with smtplib.SMTP_SSL(host, port, context=context, timeout=30) as s:
             s.login(cfg["EMAIL_USER"], cfg["EMAIL_PASS"])
