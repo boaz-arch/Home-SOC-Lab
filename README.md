@@ -81,7 +81,7 @@ All custom rules are in [`wazuh/rules/local_rules.xml`](wazuh/rules/local_rules.
 | Rule | Level | Detects | MITRE |
 |---|---|---|---|
 | 100500 | 3 | Any PowerShell launch (daily digest only) | T1059.001 |
-| 100506 | 3 | Same, for launches that built-in rules claim first (`cmd /c`, scripts, PowerShell-from-PowerShell) | T1059.001 |
+| 100506 | 3 | Same, for launches that built-in rules claim first (`cmd /c`, scripts, PowerShell-from-PowerShell, `Set-MpPreference`, `Remove-Item`) | T1059.001 |
 | 100501 | 12 | Encoded command (`-e` ... `-EncodedCommand`, any prefix, with `-`, `/` or the Unicode dashes `–` `—` `―`, payload quoted or not) | T1059.001, T1027 |
 | 100502 | 12 | Downloads content (WebClient, `iwr`, BITS, `irm`) | T1105 |
 | 100503 | 12 | Started by Office, mshta, wscript, rundll32 or WMI | T1204.002 |
@@ -125,12 +125,18 @@ All custom rules are in [`wazuh/rules/local_rules.xml`](wazuh/rules/local_rules.
 | 100550 | 0 | PowerShell's own `__PSScriptPolicyTest_*.ps1` temp file, which the built-in rule 92213 rates level 15 |
 
 **How the rules fit the built-in ruleset.** In Wazuh, rules that share a parent
-are tried in order, and the first match wins. Several built-in rules claim
-events before a custom rule sees them, so the custom rules hang off those too:
+are tried **highest level first**, and in file order only when levels are
+equal. The first match wins. The built-in rules load before `local_rules.xml`,
+so an equal-level built-in sibling claims an event before a custom rule sees it.
+The custom rules therefore also hang off those built-ins:
 
-- 92032 (`cmd /c`), 92027 and 92028 claim PowerShell launches.
+- 92032 (`cmd /c`), 92027, 92028, 92065, 92007 (`Set-MpPreference`) and 92021
+  (`Remove-Item`) claim PowerShell launches ahead of the level-3 rule 100500.
+  Rule 100506 picks them back up.
 - 92302 claims Run keys written with `reg.exe`.
 - 60601 claims every Application-log warning.
+
+A level-12 custom rule such as 100532 is tried before the level-3 92032 anyway.
 
 Live testing found each of these cases, and the comments in the rule file
 explain each one. The rule parents were checked against both the 4.9.2 and

@@ -25,7 +25,7 @@ LOCAL="${2:-$(cd "$(dirname "$0")/.." && pwd)/wazuh/rules/local_rules.xml}"
 
 # Text of one tag, one value per line ("92300, 92302" -> two lines).
 tag_values() {  # $1 = tag name, $2 = file
-  grep -oE "<$1>[^<]*</$1>" "$2" | sed -E "s#</?$1>##g" | tr ', ' '\n\n' | sed '/^$/d' || true
+  grep -oE "<$1>[^<]*</$1>" "$2" | sed -E "s#</?$1>##g" | tr ',' ' ' | tr -s ' ' '\n' | sed '/^$/d' || true
 }
 # Every group name declared in a set of rule files, in either form:
 #   <group name="a,b,">   and   <group>a,b,</group>

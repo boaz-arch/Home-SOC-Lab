@@ -27,10 +27,12 @@
 -->
 
 <!-- ======== Process-creation rules that must be checked BEFORE 100500 ========
-     Rules with the same parent are tried in file order and the first match
-     wins. 100500 matches every PowerShell launch, so command-line rules that
-     can also involve PowerShell (Defender tampering, LSASS dumps, schtasks)
-     are defined here, ahead of it. -->
+     Rules with the same parent are tried highest level first, then in file
+     order, and the first match wins. 100500 matches every PowerShell launch,
+     so command-line rules that can also involve PowerShell (Defender
+     tampering, LSASS dumps, schtasks) are defined here, ahead of it, at a
+     higher level. Being level 8+ they are also tried before the level 0-6
+     built-ins such as 92032 (cmd /c), so "cmd /c ..." does not hide them. -->
 <group name="windows,sysmon,homesoc,">
 
   <rule id="100521" level="14">
@@ -88,11 +90,19 @@
   <!-- Built-in rules that win over 100500 for some PowerShell launches:
        92032 (anything started with "cmd /c"), 92027 (PowerShell started by
        PowerShell), 92028 (PowerShell runs a script file), 92065 (started from
-       Windows\Temp). 100506 picks PowerShell back up after them so the checks
-       below still run. Found in live testing: "cmd /c powershell -enc ..."
-       landed on 92032 and never reached 100501. -->
+       Windows\Temp), 92007 (any Set-MpPreference), 92021 (Remove-Item/rm/del).
+       Wazuh tries sibling rules highest level first, and in file order only
+       among equal levels (rules_list.c, _OS_AddRule). These built-ins are level
+       0-6 but load before this file, so at level 3 they beat 100500. 100506
+       picks PowerShell back up after them, so the checks below still run.
+       Found in live testing: "cmd /c powershell -enc ..." landed on 92032 and
+       never reached 100501. Found by tests/logtest.sh: "Set-MpPreference
+       -DisableBehaviorMonitoring $true" stayed on 92007 (level 3).
+       Not if_group sysmon_eid1_detections: that group covers all 82 rules of
+       0800-sysmon_id_1.xml, including levels 10-15 (92009-92015, 92062, ...).
+       A level-3 child replaces its parent's alert, so those would drop to 3. -->
   <rule id="100506" level="3">
-    <if_sid>92032, 92027, 92028, 92065</if_sid>
+    <if_sid>92032, 92027, 92028, 92065, 92007, 92021</if_sid>
     <field name="win.eventdata.image" type="pcre2">(?i)\\+(powershell|pwsh)\.exe$</field>
     <description>PowerShell started: $(win.eventdata.commandLine)</description>
     <mitre>

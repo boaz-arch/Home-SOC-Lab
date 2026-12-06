@@ -27,7 +27,7 @@ $key = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\PowerShell\ScriptBlockLogging'
 if ($Disable) {
     if ($PSCmdlet.ShouldProcess($key, 'Remove Script Block Logging policy')) {
         Remove-Item -Path $key -Recurse -ErrorAction SilentlyContinue
-        Write-Host 'Script Block Logging policy removed.'
+        Write-Output 'Script Block Logging policy removed.'
     }
     return
 }
@@ -41,7 +41,7 @@ if ($PSCmdlet.ShouldProcess($key, 'Enable Script Block Logging')) {
     # Make the log big enough that bursts are not lost before the agent reads them (64 MB).
     wevtutil sl 'Microsoft-Windows-PowerShell/Operational' /ms:67108864
 
-    Write-Host 'Script Block Logging enabled. Test it with:'
-    Write-Host "  powershell -NoProfile -Command `"Write-Output 'homesoc 4104 test'`""
-    Write-Host "  Get-WinEvent -LogName 'Microsoft-Windows-PowerShell/Operational' -MaxEvents 5 | Where-Object Id -eq 4104"
+    Write-Output 'Script Block Logging enabled. Test it with:'
+    Write-Output "  powershell -NoProfile -Command `"Write-Output 'homesoc 4104 test'`""
+    Write-Output "  Get-WinEvent -LogName 'Microsoft-Windows-PowerShell/Operational' -MaxEvents 5 | Where-Object Id -eq 4104"
 }
