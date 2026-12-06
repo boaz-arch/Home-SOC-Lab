@@ -1,0 +1,26 @@
+{
+  "expected_rule": "100561",
+  "title": "Other Sophos event that says something was blocked",
+  "origin": "synthetic: made up for this lab; field layout copied from the Wazuh v4.14.11 ruleset samples (ruleset/testing/tests/*.ini) as the eventchannel decoder delivers it",
+  "location": "EventChannel",
+  "event": {
+    "win": {
+      "system": {
+        "providerName": "Sophos System Protection",
+        "eventID": "61",
+        "level": "4",
+        "task": "0",
+        "opcode": "0",
+        "keywords": "0x80000000000000",
+        "systemTime": "2026-12-06T12:28:00.0000000Z",
+        "eventRecordID": "100028",
+        "processID": "3312",
+        "threadID": "4420",
+        "channel": "Application",
+        "computer": "REXY",
+        "severityValue": "INFORMATION",
+        "message": "\"A malicious website was blocked: http://malware.testing.example/\""
+      }
+    }
+  }
+}

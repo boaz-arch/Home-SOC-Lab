@@ -1,0 +1,41 @@
+{
+  "expected_not_rule": "100520",
+  "title": "LSASS opened by the real System32 svchost.exe: must NOT be 100520",
+  "origin": "synthetic: made up for this lab; field layout copied from the Wazuh v4.14.11 ruleset samples (ruleset/testing/tests/*.ini) as the eventchannel decoder delivers it",
+  "location": "EventChannel",
+  "event": {
+    "win": {
+      "system": {
+        "providerName": "Microsoft-Windows-Sysmon",
+        "eventID": "10",
+        "level": "4",
+        "task": "0",
+        "opcode": "0",
+        "keywords": "0x8000000000000000",
+        "systemTime": "2026-12-06T12:21:00.0000000Z",
+        "eventRecordID": "100021",
+        "processID": "3312",
+        "threadID": "4420",
+        "channel": "Microsoft-Windows-Sysmon/Operational",
+        "computer": "REXY",
+        "severityValue": "INFORMATION",
+        "message": "\"Process accessed:\r\nUtcTime: 2026-12-06 12:00:00.000\r\nSourceProcessGUID: {4dc16835-0000-6130-0000-000000003000}\r\nSourceProcessId: 8120\r\nSourceThreadId: 8124\r\nSourceImage: C:\\Windows\\System32\\svchost.exe\r\nTargetProcessGUID: {4dc16835-0000-6130-0000-000000000004}\r\nTargetProcessId: 1024\r\nTargetImage: C:\\Windows\\system32\\lsass.exe\r\nGrantedAccess: 0x1fffff\r\nCallTrace: C:\\Windows\\SYSTEM32\\ntdll.dll+9d0d4|C:\\Windows\\System32\\KERNELBASE.dll+249ee\r\nSourceUser: REXY\\analyst\r\nTargetUser: NT AUTHORITY\\SYSTEM\"",
+        "providerGuid": "{5770385f-c22a-43e0-bf4c-06f5698ffbd9}"
+      },
+      "eventdata": {
+        "utcTime": "2026-12-06 12:00:00.000",
+        "sourceProcessGUID": "{4dc16835-0000-6130-0000-000000003000}",
+        "sourceProcessId": "8120",
+        "sourceThreadId": "8124",
+        "sourceImage": "C:\\\\Windows\\\\System32\\\\svchost.exe",
+        "targetProcessGUID": "{4dc16835-0000-6130-0000-000000000004}",
+        "targetProcessId": "1024",
+        "targetImage": "C:\\\\Windows\\\\system32\\\\lsass.exe",
+        "grantedAccess": "0x1fffff",
+        "callTrace": "C:\\\\Windows\\\\SYSTEM32\\\\ntdll.dll+9d0d4|C:\\\\Windows\\\\System32\\\\KERNELBASE.dll+249ee",
+        "sourceUser": "REXY\\\\analyst",
+        "targetUser": "NT AUTHORITY\\\\SYSTEM"
+      }
+    }
+  }
+}

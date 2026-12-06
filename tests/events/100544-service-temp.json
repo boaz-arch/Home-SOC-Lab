@@ -1,0 +1,37 @@
+{
+  "expected_rule": "100544",
+  "title": "Service installed from the user's Temp folder",
+  "origin": "synthetic: made up for this lab; field layout copied from the Wazuh v4.14.11 ruleset samples (ruleset/testing/tests/*.ini) as the eventchannel decoder delivers it",
+  "location": "EventChannel",
+  "event": {
+    "win": {
+      "system": {
+        "providerName": "Microsoft-Windows-Sysmon",
+        "eventID": "13",
+        "level": "4",
+        "task": "0",
+        "opcode": "0",
+        "keywords": "0x8000000000000000",
+        "systemTime": "2026-12-06T12:26:00.0000000Z",
+        "eventRecordID": "100026",
+        "processID": "3312",
+        "threadID": "4420",
+        "channel": "Microsoft-Windows-Sysmon/Operational",
+        "computer": "REXY",
+        "severityValue": "INFORMATION",
+        "message": "\"Registry value set:\r\nEventType: SetValue\r\nUtcTime: 2026-12-06 12:00:00.000\r\nProcessGuid: {4dc16835-0000-6130-0000-000000002000}\r\nProcessId: 6120\r\nImage: C:\\Windows\\system32\\services.exe\r\nTargetObject: HKLM\\System\\CurrentControlSet\\Services\\HomeSocSvc\\ImagePath\r\nDetails: C:\\Users\\analyst\\AppData\\Local\\Temp\\svc.exe\r\nUser: REXY\\analyst\"",
+        "providerGuid": "{5770385f-c22a-43e0-bf4c-06f5698ffbd9}"
+      },
+      "eventdata": {
+        "eventType": "SetValue",
+        "utcTime": "2026-12-06 12:00:00.000",
+        "processGuid": "{4dc16835-0000-6130-0000-000000002000}",
+        "processId": "6120",
+        "image": "C:\\\\Windows\\\\system32\\\\services.exe",
+        "targetObject": "HKLM\\\\System\\\\CurrentControlSet\\\\Services\\\\HomeSocSvc\\\\ImagePath",
+        "details": "C:\\\\Users\\\\analyst\\\\AppData\\\\Local\\\\Temp\\\\svc.exe",
+        "user": "REXY\\\\analyst"
+      }
+    }
+  }
+}

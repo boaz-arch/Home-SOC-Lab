@@ -417,6 +417,41 @@ check("wazuh-integratord is running" in deploy and "wazuh-analysisd is running" 
 check("for id in 61603" not in (ROOT / "docs/upgrade-4.14.md").read_text(encoding="utf-8"),
       "upgrade guide uses check_parents.sh, not a hard-coded ID list")
 
+# ---- Engine samples (tests/events): offline sanity. tests/logtest.sh runs them for real.
+def event_value(event, dotted):
+    node = event
+    for part in dotted.split("."):
+        if not isinstance(node, dict):
+            return None
+        # Wazuh field names are matched case-insensitively (91802 uses ScriptBlockId)
+        node = next((v for k, v in node.items() if k.lower() == part.lower()), None)
+    return node if isinstance(node, str) else None
+
+
+samples = sorted((ROOT / "tests/events").glob("*.json"))
+check(bool(samples) and samples[0].name.startswith("000-canary"), "tests/events starts with the canary sample")
+covered = set()
+for path in samples:
+    try:
+        s = json.loads(path.read_text(encoding="utf-8"))
+    except ValueError as exc:
+        check(False, f"{path.name}: invalid JSON ({exc})")
+        continue
+    want = s.get("expected_rule") or s.get("expected_not_rule")
+    check(bool(want) and "event" in s and "origin" in s, f"{path.name}: has expected rule, origin and event")
+    rid = int(s.get("expected_rule") or 0)
+    if rid in by_id:
+        covered.add(rid)
+        bad = []
+        for f in by_id[rid].iter("field"):
+            val = event_value(s["event"], f.get("name"))
+            hit = val is not None and (re.search(f.text, val) is not None if f.get("type") == "pcre2" else True)
+            if hit == (f.get("negate") == "yes"):
+                bad.append(f.get("name"))
+        check(not bad, f"{path.name}: satisfies the fields of rule {rid} {bad or ''}")
+missing = sorted(set(by_id) - covered)
+check(not missing, f"every custom rule has an engine sample in tests/events ({missing or 'all covered'})")
+
 print()
 if failures:
     print(f"{len(failures)} check(s) failed")

@@ -5,7 +5,7 @@ A home Security Operations Center built on **Wazuh 4.14**, **Sysmon** and
 rules mapped to MITRE ATT&CK, and emails a clear, readable alert when something
 suspicious happens. Low-priority activity is collected into one email a day.
 
-![Wazuh](https://img.shields.io/badge/Wazuh-4.14.11-blue) ![Sysmon](https://img.shields.io/badge/Sysmon-15.x-informational) ![Rules](https://img.shields.io/badge/custom%20rules-24-success) ![MITRE](https://img.shields.io/badge/MITRE%20ATT%26CK-mapped-red)
+[![CI](https://github.com/boaz-arch/Home-SOC-Lab/actions/workflows/ci.yml/badge.svg)](https://github.com/boaz-arch/Home-SOC-Lab/actions/workflows/ci.yml) ![Wazuh](https://img.shields.io/badge/Wazuh-4.14.11-blue) ![Sysmon](https://img.shields.io/badge/Sysmon-15.x-informational) ![Rules](https://img.shields.io/badge/custom%20rules-24-success) ![MITRE](https://img.shields.io/badge/MITRE%20ATT%26CK-mapped-red)
 
 ---
 
@@ -237,6 +237,7 @@ sysmon64 -c .\endpoint\sysmon\sysmonconfig.xml
 
 ```bash
 python3 tests/check_repo.py      # offline: XML, rule regexes, email, throttle, digest, toggle
+bash tests/logtest.sh            # engine test in a throwaway 4.14.11 container (needs Docker)
 ```
 
 ---
@@ -275,6 +276,14 @@ The match is deliberately narrow, so a real attack still emails:
 
 [docs/testing.md](docs/testing.md) has a safe manual test for each rule (run
 from `cmd.exe`) and the matching Atomic Red Team tests.
+
+**Engine test (CI).** [`tests/events/`](tests/events/) holds one sample event
+per custom rule, in the JSON shape the Windows eventchannel decoder produces,
+including the known sibling-rule traps. [`tests/logtest.sh`](tests/logtest.sh)
+starts a throwaway `wazuh/wazuh-manager:4.14.11` container, loads
+`local_rules.xml`, sends every sample through `wazuh-logtest`, and fails if an
+event ends on a different rule than expected. CI runs it on every push and pull
+request, together with `check_repo.py`, shellcheck and PSScriptAnalyzer.
 
 These ran on the live lab on 2026-12-06:
 
@@ -326,6 +335,10 @@ scripts/claude-quiet.sh                toggle for alerts caused by Claude's tool
 scripts/homesoc-digest.cron            daily digest schedule
 tools/recent_alerts.py                 list recent alerts from the indexer (TLS verified)
 tests/check_repo.py                    offline checks (XML, regexes, email, digest, toggle)
+tests/events/                          one sample event per rule, with its expected rule ID
+tests/logtest.sh                       runs the samples through wazuh-logtest 4.14.11 in Docker
+tests/logtest_runner.py                the logtest client used inside that container
+.github/workflows/ci.yml               CI: checks, shellcheck, PSScriptAnalyzer, logtest
 tests/render_email_preview.py          rebuilds the email previews in docs/
 docs/testing.md                        how to test every rule
 docs/upgrade-4.14.md                   upgrade guide and rollback

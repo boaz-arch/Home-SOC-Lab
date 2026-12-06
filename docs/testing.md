@@ -11,8 +11,18 @@ Before testing:
 3. Load the Sysmon config (`sysmon64 -c endpoint\sysmon\sysmonconfig.xml`, elevated),
    or check that your current config covers the sections marked REQUIRED.
 
-Check a rule without touching the PC: paste a sample event into
-`docker exec -it single-node-wazuh.manager-1 /var/ossec/bin/wazuh-logtest`.
+Check a rule without touching the PC or the manager: `bash tests/logtest.sh`
+runs every sample in `tests/events/` through a throwaway Wazuh 4.14.11
+container and prints a pass/fail table (CI does this on every push). To add a
+case, copy a sample, change the fields and `expected_rule`, and rerun it.
+`python3 tests/check_repo.py` also checks offline that each sample satisfies
+its rule's own field patterns.
+
+Pasting a sample's `event` into `wazuh-logtest` on the live manager does not
+reach the Windows rules. Logtest decodes it as plain `json`, but rule 60000
+expects the agent's `windows_eventchannel` decoder. `logtest.sh` switches rule
+60000 to `json`, only inside its throwaway container, the same way Wazuh's own
+ruleset tests do.
 
 ## Manual tests (safe)
 
