@@ -18,7 +18,7 @@
         "threadID": "4420",
         "channel": "Security",
         "computer": "REXY",
-        "severityValue": "AUDIT_SUCCESS",
+        "severityValue": "INFORMATION",
         "message": "\"The audit log was cleared.\r\nSubject:\r\n\tAccount Name:\tanalyst\""
       }
     }

@@ -99,7 +99,7 @@ All custom rules are in [`wazuh/rules/local_rules.xml`](wazuh/rules/local_rules.
 | Rule | Level | Detects | MITRE |
 |---|---|---|---|
 | 100530 | 12 | Defender real-time protection turned off (event 5001) | T1562.001 |
-| 100531 | 12 | Defender exclusion added (event 5007) | T1562.001 |
+| 100531 | 12 | Defender exclusion added (event 5007, new value only; removing one does not alert) | T1562.001 |
 | 100532, 100534 | 12 | Commands that add exclusions, disable protection or stop WinDefend | T1562.001 |
 | 100533 | 12 | Registry values that disable Defender | T1562.001 |
 
@@ -112,6 +112,35 @@ All custom rules are in [`wazuh/rules/local_rules.xml`](wazuh/rules/local_rules.
 | 100543 | 12 | Scheduled task running PowerShell or from a user folder | T1053.005 |
 | 100544 | 12 | Service installed from a suspicious path | T1543.003 |
 | 100545 | 12 | WMI event subscription (fileless persistence) | T1546.003 |
+
+### Sensor tampering
+| Rule | Level | Detects | MITRE |
+|---|---|---|---|
+| 100570 | 13 | `sc stop/delete/config`, `net stop`, `Stop-Service` against Sysmon or the Wazuh agent, `fltmc unload SysmonDrv`, `sysmon -u` | T1562.001, T1562.006 |
+| 100571 | 12 | Sysmon service stopped (Sysmon event 4) | T1562.001 |
+| 100572 | 12 | Sysmon configuration changed (Sysmon event 16; also fires after your own `sysmon64 -c`) | T1562.006 |
+| 100573 | 12 | Wazuh agent disconnected (built-in 504; also on sleep or shutdown) | T1562.001 |
+| 100574 | 12 | Wazuh agent stopped (built-in 506; also on a normal shutdown) | T1562.001 |
+
+### Impact and anti-forensics
+| Rule | Level | Detects | MITRE |
+|---|---|---|---|
+| 100575 | 14 | Shadow copies, backups or recovery deleted: `vssadmin delete shadows`, `wmic shadowcopy delete`, `wbadmin delete catalog`, `bcdedit ... recoveryenabled no` | T1490 |
+| 100576 | 12 | `wevtutil cl`, `Clear-EventLog` on a command line | T1070.001 |
+| 100577 | 12 | `Clear-EventLog` / `wevtutil cl` inside a PowerShell script block (4104) | T1070.001 |
+| 100578 | 12 | Security log cleared (event 1102, built-in 63103/60117) | T1070.001 |
+| 100579 | 12 | Any other event log cleared (System event 104, built-in 63104) | T1070.001 |
+
+### Downloads with built-in Windows programs
+| Rule | Level | Detects | MITRE |
+|---|---|---|---|
+| 100580 | 12 | `certutil -urlcache`/`-split -f http`, `mshta http`/`javascript:`, `regsvr32 /i:http` or `scrobj.dll`, `rundll32 javascript:`, `bitsadmin /transfer` | T1105, T1218, T1197 |
+
+### Accounts
+| Rule | Level | Detects | MITRE |
+|---|---|---|---|
+| 100581 | 10 | New local user account (Security 4720, built-in 60109 is level 8) | T1136.001 |
+| *built-in 60154* | 12 | Member added to Administrators (4732, SID S-1-5-32-544). Already emails, so there is no custom rule | T1098 |
 
 ### Antivirus
 | Rule | Level | Detects |

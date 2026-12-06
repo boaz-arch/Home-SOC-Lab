@@ -323,6 +323,14 @@ for quiet, expect_mail in (("true", False), ("false", True)):
         check(len(spooled) == 1, "quietened alert is kept for the digest")
 
 
+# ---- "What to do" for the Phase 4 detections
+check("ransomware" in (ce.next_step(["T1490"]) or ""), "T1490 alerts get the ransomware next step")
+check("cleared event logs" in (ce.next_step(["T1070.001"]) or ""), "T1070 alerts get the log-clearing next step")
+check("net user" in (ce.next_step(["T1136.001"]) or ""), "T1136 alerts get the new-account next step")
+check("sensor" in (ce.next_step(["T1562.001"], ["sensor_tampering"]) or ""),
+      "sensor tampering gets its own next step, not the Defender one")
+
+
 # ---- SMTP failure: alert goes to the digest, throttle is not armed
 class BrokenSMTP(FakeSMTP):
     def login(self, u, p): raise smtplib.SMTPAuthenticationError(535, b"bad credentials")

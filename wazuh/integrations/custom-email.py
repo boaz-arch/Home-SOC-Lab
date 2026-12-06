@@ -67,6 +67,12 @@ SEVERITIES = [  # (min level, label, colour)
 
 # Short, practical next steps keyed by MITRE technique prefix.
 NEXT_STEPS = {
+    "T1490": "Possible ransomware about to encrypt files. Disconnect the machine from the network now, do not reboot, and check which process ran the command (parent process below).",
+    "T1070": "Someone cleared event logs, which hides their tracks. Find who did it (user, parent process) and review what happened just before in the Wazuh dashboard: the manager kept a copy.",
+    "T1136": "Run 'net user' and check the new account. If you did not create it, disable it ('net user <name> /active:no') and look for how it was created.",
+    "T1098": "Check the group membership ('net localgroup Administrators'). Remove accounts you did not add.",
+    "T1218": "A built-in Windows program was used to fetch or run remote code. Check the URL and the parent process; block the URL if it is unknown.",
+    "T1197": "Run 'bitsadmin /list /allusers /verbose' and cancel unknown jobs ('bitsadmin /cancel <job>').",
     "T1003": "Find out which process touched LSASS. If you did not run it, disconnect the machine from the network and change the passwords used on it.",
     "T1562": "Check Windows Security right away: is real-time protection on, and are there exclusions you did not add? Turn protection back on and remove unknown exclusions.",
     "T1547": "Open the Run key named in the alert and check the program it points to. Remove it if you do not recognise it, and scan the file.",
@@ -250,9 +256,16 @@ ANTIVIRUS_STEP = ("Your antivirus caught this file. Check in the antivirus conso
                   "deleted, and think about where it came from (download, email attachment, USB stick).")
 
 
+SENSOR_STEP = ("A security sensor (Sysmon or the Wazuh agent) was stopped or changed, so this machine may now be "
+               "unwatched. If it was not you (a reboot, an upgrade, a sysmon64 -c), check 'sc query Sysmon64' and "
+               "'sc query WazuhSvc' on the PC and start them again.")
+
+
 def next_step(mitre_ids, groups=()):
     if "antivirus" in groups:
         return ANTIVIRUS_STEP
+    if "sensor_tampering" in groups:
+        return SENSOR_STEP
     # NEXT_STEPS is ordered most specific first, so walk it, not the alert's IDs.
     for prefix, text in NEXT_STEPS.items():
         if any(tid.startswith(prefix) for tid in mitre_ids):
