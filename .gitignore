@@ -1,0 +1,30 @@
+# Secrets and local config: never commit
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.crt
+*.p12
+*.pfx
+secrets/
+credentials*.json
+
+# Local test scripts that may hold real credentials
+*_test.py
+test_*.py
+
+# Python
+venv/
+.venv/
+__pycache__/
+*.pyc
+
+# Logs and runtime state
+*.log
+sent_alerts*.json
+
+# OS / editor
+.DS_Store
+.vscode/
+.idea/
