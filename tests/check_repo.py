@@ -87,7 +87,7 @@ check(not matches(100504, "win.eventdata.commandLine", "powershell -NoProfile -C
 check(matches(100521, "win.eventdata.commandLine", r"rundll32.exe C:\Windows\System32\comsvcs.dll, MiniDump 624 C:\t\l.dmp full"), "100521 matches comsvcs MiniDump")
 check(matches(100532, "win.eventdata.commandLine", r"powershell Add-MpPreference -ExclusionPath C:\evil"), "100532 matches Defender exclusion")
 check(matches(100534, "win.eventdata.commandLine", "powershell -c Set-MpPreference -DisableRealtimeMonitoring $true"), "100534 matches Defender disable from PowerShell")
-check("92027" in by_id[100501].find("if_sid").text, "100501 also chains under built-in 92027 (PowerShell from PowerShell)")
+check("100506" in by_id[100501].find("if_sid").text and "92032" in by_id[100506].find("if_sid").text, "100501 also chains under 100506 (PowerShell claimed first by built-ins such as 92032 cmd /c)")
 check(matches(100540,"win.eventdata.details", r"C:\Users\bob\AppData\Roaming\up.exe"), "100540 matches AppData autorun")
 check(matches(100543, "win.eventdata.commandLine", r'schtasks /create /tn x /tr "powershell -c calc" /sc onlogon'), "100543 matches powershell task")
 check(not matches(100520, "win.eventdata.sourceImage", r"C:\ProgramData\Microsoft\Windows Defender\Platform\4.18\MsMpEng.exe"), "100520 excludes Defender")
