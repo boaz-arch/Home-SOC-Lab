@@ -208,10 +208,13 @@ Here is what `deploy_to_manager.sh --apply` does, in order:
 
 1. Backs up the current rules and config to `backups/<time>/`.
 2. Refuses to drop a rule ID that exists only on the manager.
-3. Installs the rules, the integration and the agent config.
-4. Adds the `<integration>` blocks to both `ossec.conf` and `wazuh_manager.conf`.
-5. Runs `wazuh-analysisd -t` and rolls back if the test fails.
-6. Restarts the manager.
+3. Checks that every built-in parent (`if_sid` / `if_group`) of the custom rules
+   exists in the manager's ruleset (`scripts/check_parents.sh`). The dry run does this too, and both stop if one is missing.
+4. Installs the rules, the integration and the agent config.
+5. Adds the `<integration>` blocks to both `ossec.conf` and `wazuh_manager.conf`.
+6. Runs `verify-agent-conf` on the new `agent.conf` and `wazuh-analysisd -t`, and rolls back if either fails.
+7. Restarts the manager and waits up to 60 s for `wazuh-analysisd` and
+   `wazuh-integratord` to run. If they don't, it prints a warning.
 
 Daily digest (pick one):
 
@@ -317,6 +320,7 @@ endpoint/sysmon/sysmonconfig.xml       Sysmon config the rules rely on
 endpoint/wazuh-agent/ossec.conf        agent config exported from REXY (manager IP removed)
 endpoint/Enable-ScriptBlockLogging.ps1 turns on PowerShell event 4104
 scripts/deploy_to_manager.sh           backup, install, config test, restart (dry run by default)
+scripts/check_parents.sh               checks every built-in parent rule/group still exists
 scripts/export_from_lab.sh             snapshot the running lab, passwords redacted
 scripts/claude-quiet.sh                toggle for alerts caused by Claude's tooling
 scripts/homesoc-digest.cron            daily digest schedule

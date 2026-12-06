@@ -378,6 +378,45 @@ check(len(sent) == 1 and "crashed" in body and "newer" in body,
 check(os.listdir(ce.STATE_DIR) == [] or all(not n.startswith("digest-") for n in os.listdir(ce.STATE_DIR)),
       "no digest files left after the retry")
 
+# ---- Deploy safety: scripts/check_parents.sh finds a missing built-in parent
+import shutil  # noqa: E402
+
+local_tree = parse_multi_root(ROOT / "wazuh/rules/local_rules.xml")
+parent_ids = sorted({p for e in local_tree.iter("if_sid") for p in re.split(r"[,\s]+", e.text.strip())
+                     if p and not 100500 <= int(p) <= 100599})
+parent_groups = sorted({e.text.strip() for e in local_tree.iter("if_group")})
+bash = shutil.which("bash")
+if bash:
+    def run_check_parents(skip_id=None, skip_group=None):
+        d = tempfile.mkdtemp(prefix="homesoc-ruleset-")
+        body = "".join(f'<rule id="{i}" level="3"><description>x</description></rule>\n'
+                       for i in parent_ids if i != skip_id)
+        body += "".join(f'<rule id="9{n:05d}" level="3"><group>{g},</group></rule>\n'
+                        for n, g in enumerate(parent_groups) if g != skip_group)
+        Path(d, "0001-fake.xml").write_text(f'<group name="fake,">\n{body}</group>\n', encoding="utf-8")
+        r = subprocess.run([bash, str(ROOT / "scripts/check_parents.sh"), d.replace("\\", "/"),
+                            str(ROOT / "wazuh/rules/local_rules.xml").replace("\\", "/")],
+                           capture_output=True, text=True)
+        return r.returncode, r.stdout + r.stderr
+
+    rc, out = run_check_parents()
+    check(rc == 0, f"check_parents.sh passes when all {len(parent_ids)} ids / {len(parent_groups)} groups exist")
+    rc, out = run_check_parents(skip_id=parent_ids[-1])
+    check(rc == 1 and f"MISSING if_sid   {parent_ids[-1]}" in out, f"check_parents.sh reports missing if_sid {parent_ids[-1]}")
+    rc, out = run_check_parents(skip_group="sysmon_event1")
+    check(rc == 1 and "MISSING if_group sysmon_event1" in out, "check_parents.sh reports a missing if_group")
+else:
+    print("skip check_parents.sh test: bash not installed")
+deploy = (ROOT / "scripts/deploy_to_manager.sh").read_text(encoding="utf-8")
+check(deploy.find("check_parents.sh") != -1 and deploy.find("check_parents.sh") < deploy.find('if [ "$APPLY" = 0 ]'),
+      "deploy runs check_parents.sh before the dry-run exit (so dry run and --apply both check)")
+check(re.search(r"verify-agent-conf -f /var/ossec/etc/shared/default/agent.conf[\s\\]*\|\| rollback", deploy) is not None,
+      "deploy runs verify-agent-conf on agent.conf and rolls back on failure")
+check("wazuh-integratord is running" in deploy and "wazuh-analysisd is running" in deploy,
+      "deploy waits for analysisd and integratord after the restart")
+check("for id in 61603" not in (ROOT / "docs/upgrade-4.14.md").read_text(encoding="utf-8"),
+      "upgrade guide uses check_parents.sh, not a hard-coded ID list")
+
 print()
 if failures:
     print(f"{len(failures)} check(s) failed")
