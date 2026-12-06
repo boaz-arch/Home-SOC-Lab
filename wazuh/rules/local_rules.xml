@@ -85,15 +85,27 @@
     <group>powershell_launch,</group>
   </rule>
 
-  <!-- Children of 100500 and of the built-in PowerShell rules that win over it:
-       92027 (PowerShell started by PowerShell), 92028 (PowerShell runs a script
-       file) and 92065 (PowerShell started from Windows\Temp). Without those
-       extra parents, anything launched from a PowerShell window would never
-       reach these rules. First match wins, so the most severe come first. -->
+  <!-- Built-in rules that win over 100500 for some PowerShell launches:
+       92032 (anything started with "cmd /c"), 92027 (PowerShell started by
+       PowerShell), 92028 (PowerShell runs a script file), 92065 (started from
+       Windows\Temp). 100506 picks PowerShell back up after them so the checks
+       below still run. Found in live testing: "cmd /c powershell -enc ..."
+       landed on 92032 and never reached 100501. -->
+  <rule id="100506" level="3">
+    <if_sid>92032, 92027, 92028, 92065</if_sid>
+    <field name="win.eventdata.image" type="pcre2">(?i)\\+(powershell|pwsh)\.exe$</field>
+    <description>PowerShell started: $(win.eventdata.commandLine)</description>
+    <mitre>
+      <id>T1059.001</id>
+    </mitre>
+    <group>powershell_launch,</group>
+  </rule>
+
+  <!-- Children of 100500 / 100506: first match wins, so the most severe come first. -->
 
   <!-- Same as 100532, for Defender commands launched from another PowerShell -->
   <rule id="100534" level="12">
-    <if_sid>92027, 92028, 92065</if_sid>
+    <if_sid>100506</if_sid>
     <field name="win.eventdata.commandLine" type="pcre2">(?i)(Add-MpPreference\s.*-Exclusion(Path|Process|Extension|IpAddress)|Set-MpPreference\s.*-Disable\w+\s+(\$true|1)|Set-Service\s.*WinDefend|Stop-Service\s.*WinDefend)</field>
     <description>Command to weaken Microsoft Defender: $(win.eventdata.commandLine)</description>
     <mitre>
@@ -102,7 +114,7 @@
   </rule>
 
   <rule id="100501" level="12">
-    <if_sid>100500, 92027, 92028, 92065</if_sid>
+    <if_sid>100500, 100506</if_sid>
     <field name="win.eventdata.commandLine" type="pcre2">(?i)\s[-/]e(c|n|nc|nco|ncod|ncode|ncoded|ncodedcommand)?\s+[A-Za-z0-9+/=]{16,}</field>
     <description>Encoded PowerShell command</description>
     <mitre>
@@ -112,7 +124,7 @@
   </rule>
 
   <rule id="100502" level="12">
-    <if_sid>100500, 92027, 92028, 92065</if_sid>
+    <if_sid>100500, 100506</if_sid>
     <field name="win.eventdata.commandLine" type="pcre2">(?i)(DownloadString|DownloadData|DownloadFile|Net\.WebClient|Invoke-WebRequest|\biwr\b|Start-BitsTransfer|Invoke-RestMethod|\birm\b)</field>
     <description>PowerShell downloading content from the network</description>
     <mitre>
@@ -122,7 +134,7 @@
   </rule>
 
   <rule id="100503" level="12">
-    <if_sid>100500, 92027, 92028, 92065</if_sid>
+    <if_sid>100500, 100506</if_sid>
     <field name="win.eventdata.parentImage" type="pcre2">(?i)\\+(winword|excel|powerpnt|outlook|onenote|mshta|wscript|cscript|regsvr32|rundll32|wmiprvse)\.exe$</field>
     <description>PowerShell launched by a suspicious parent ($(win.eventdata.parentImage))</description>
     <mitre>
@@ -132,7 +144,7 @@
   </rule>
 
   <rule id="100504" level="10">
-    <if_sid>100500, 92027, 92028, 92065</if_sid>
+    <if_sid>100500, 100506</if_sid>
     <field name="win.eventdata.commandLine" type="pcre2">(?i)(\s-w(in|indowstyle)?\s+h(idden)?\b|\s-(ep|exec|executionpolicy)\s+(bypass|unrestricted)|\bInvoke-Expression\b|\biex\b)</field>
     <description>PowerShell started with stealth or bypass options</description>
     <mitre>

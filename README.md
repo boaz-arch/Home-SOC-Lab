@@ -113,7 +113,7 @@ and add to it instead of duplicating it. Level 10 and above emails immediately.
 
 | Rule | Level | Detects | MITRE |
 |---|---|---|---|
-| 100500 | 3 | Any PowerShell launch (no email, goes in the daily digest with built-in 92027) | T1059.001 |
+| 100500 | 3 | Any PowerShell launch (no email, goes in the daily digest; 100506 is the same for launches via cmd /c or PowerShell) | T1059.001 |
 | 100501 | 12 | Encoded PowerShell (`-enc` and all its abbreviations) | T1059.001, T1027 |
 | 100502 | 12 | PowerShell downloading content (WebClient, iwr, BITS) | T1105 |
 | 100503 | 12 | PowerShell started by Office, mshta, wscript, rundll32, WMI | T1204.002 |
@@ -152,7 +152,7 @@ Sysmon / PowerShell 4104 / Defender events
           v
     wazuh-integratord
        |                         |
-  level >= 10           rules 100500, 92027
+  level >= 10           rules 100500, 100506
        |                         |
   custom-email             custom-email-digest
   (one email now)          (queued, one email a day)
