@@ -184,11 +184,13 @@ HTML with a plain-text version. A repeat of the same rule on the same machine
 within 5 minutes is not emailed again but listed in the digest.
 
 **Claude tooling toggle.** When Claude Code works on the lab, its PowerShell
-tool trips rules such as 91809 (Base64) and 100504 (bypass). With
-`QUIET_CLAUDE_TOOLING=true` those alerts, and only those, skip email and are
-listed in the digest. Switch it on or off live on the Docker host with
-`./scripts/claude-quiet.sh on` / `off` / `status`. Leave it off when Claude is not
-working on the lab: anyone copying those exact strings would be quietened too.
+tool trips rules such as 91809 (Base64) and 100504 (bypass). With the
+toggle on, those alerts skip email and are listed in the digest. The match is
+narrow: only rules 91809, 100500, 100504 and 100506 at level 10 or below, only
+Claude Code's exact launcher command line or wrapper script block, and never
+anything more severe. Switch it live on the Docker host with
+`./scripts/claude-quiet.sh on 4` (on for 4 hours, then off by itself),
+`off` or `status`.
 
 Open [docs/email-preview-alert.html](docs/email-preview-alert.html) and
 [docs/email-preview-digest.html](docs/email-preview-digest.html) in a browser

@@ -562,25 +562,48 @@ def throttled(alert, cfg):
 
 
 # Activity caused by Claude Code's own PowerShell tool while it works on this lab.
-# With QUIET_CLAUDE_TOOLING=true these alerts are not emailed but listed in the
-# daily digest, so nothing is lost. Trade-off: an attacker who copies these exact
-# strings is quietened too, so switch it off when Claude is not working on the lab.
-CLAUDE_TOOLING_MARKERS = (
-    "CLAUDE_CODE_SHELL_LAUNCHER_SCRIPT",
-    "$__claudeCodeScript",
-    "trap{exit 1};$env:PSModulePath=$PSHOME+'/Modules'",
-    "function Write-Result($Json) { [System.Convert]::ToBase64String(",
+# With QUIET_CLAUDE_TOOLING on, these alerts are not emailed but listed in the
+# daily digest, so nothing is lost. Kept deliberately narrow, because anyone who
+# copies the pattern is quietened too:
+#   * only these rules, and never anything above level 10
+#   * process events: the image must be powershell.exe and the whole command line
+#     must be exactly Claude Code's launcher command
+#   * script blocks (4104): the block must start with Claude's wrapper text
+#   * the setting can carry an expiry time (scripts/claude-quiet.sh on 4 = 4 hours)
+QUIET_RULES = {"91809", "100500", "100504", "100506"}
+QUIET_MAX_LEVEL = 10
+CLAUDE_LAUNCHER_RE = re.compile(
+    r'^"?C:\\+WINDOWS\\+System32\\+WindowsPowerShell\\+v1\.0\\+powershell\.exe"?\s+-NoProfile -NonInteractive '
+    r'-ExecutionPolicy Bypass -Command "\$__claudeCodeScript = \$env:CLAUDE_CODE_SHELL_LAUNCHER_SCRIPT; '
+    r'\$env:CLAUDE_CODE_SHELL_LAUNCHER_SCRIPT = \$null; Invoke-Expression -Command \$__claudeCodeScript"$',
+    re.I)
+CLAUDE_SCRIPTBLOCK_PREFIXES = (
+    "trap{exit 1};$env:PSModulePath=$PSHOME+'/Modules';$env:PATH=$PSHOME;",
+    "{ function Write-Result($Json) { [System.Convert]::ToBase64String(",
 )
 
 
-def is_truthy(value):
-    return str(value or "").strip().lower() in ("1", "true", "yes", "on")
+def quiet_enabled(cfg, now=None):
+    """QUIET_CLAUDE_TOOLING = true/on, or a Unix time until which it is on."""
+    value = str(cfg.get("QUIET_CLAUDE_TOOLING") or "").strip().lower()
+    if value in ("1", "true", "yes", "on"):
+        return True
+    if value.isdigit() and len(value) >= 9:
+        return (now or time.time()) < int(value)
+    return False
 
 
 def is_claude_tooling(alert):
+    f = alert_facts(alert)
+    if f["rule_id"] not in QUIET_RULES or f["level"] > QUIET_MAX_LEVEL:
+        return False
     data = (alert.get("data") or {}).get("win", {}).get("eventdata", {}) or {}
-    text = " ".join(str(data.get(k, "")) for k in ("commandLine", "parentCommandLine", "scriptBlockText"))
-    return any(m in text for m in CLAUDE_TOOLING_MARKERS)
+    script = str(data.get("scriptBlockText", "")).lstrip()
+    if script:
+        return script.startswith(CLAUDE_SCRIPTBLOCK_PREFIXES)
+    image = str(data.get("image", ""))
+    cmd = str(data.get("commandLine", "")).strip().replace('\\"', '"')
+    return bool(re.search(r"\\+powershell\.exe$", image, re.I) and CLAUDE_LAUNCHER_RE.match(cmd))
 
 
 # ------------------------------------------------------------------------ main
@@ -638,7 +661,7 @@ def main(argv):
             log(f"digest flush failed: {exc}")
         return
 
-    if is_truthy(cfg.get("QUIET_CLAUDE_TOOLING")) and is_claude_tooling(alert):
+    if quiet_enabled(cfg) and is_claude_tooling(alert):
         spool(alert, cfg, tooling=True)
         log(f"quiet: rule {alert_facts(alert)['rule_id']} came from Claude tooling, moved to digest")
         return
