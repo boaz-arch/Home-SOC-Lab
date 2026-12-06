@@ -1,0 +1,7 @@
+{
+  "expected_rule": "100574",
+  "title": "Manager: agent stopped (built-in 506)",
+  "origin": "synthetic: made up for this lab; field layout copied from the Wazuh v4.14.11 ruleset samples (ruleset/testing/tests/*.ini) as the eventchannel decoder delivers it",
+  "location": "wazuh-remoted",
+  "event": "ossec: Agent stopped: 'REXY->any'."
+}

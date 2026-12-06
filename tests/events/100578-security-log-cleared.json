@@ -1,0 +1,26 @@
+{
+  "expected_rule": "100578",
+  "title": "Security 1102: audit log cleared",
+  "origin": "synthetic: made up for this lab; field layout copied from the Wazuh v4.14.11 ruleset samples (ruleset/testing/tests/*.ini) as the eventchannel decoder delivers it",
+  "location": "EventChannel",
+  "event": {
+    "win": {
+      "system": {
+        "providerName": "Microsoft-Windows-Eventlog",
+        "eventID": "1102",
+        "level": "4",
+        "task": "0",
+        "opcode": "0",
+        "keywords": "0x4020000000000000",
+        "systemTime": "2026-12-06T12:38:00.0000000Z",
+        "eventRecordID": "100038",
+        "processID": "3312",
+        "threadID": "4420",
+        "channel": "Security",
+        "computer": "REXY",
+        "severityValue": "AUDIT_SUCCESS",
+        "message": "\"The audit log was cleared.\r\nSubject:\r\n\tAccount Name:\tanalyst\""
+      }
+    }
+  }
+}

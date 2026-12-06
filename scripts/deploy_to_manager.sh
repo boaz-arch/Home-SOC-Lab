@@ -56,7 +56,7 @@ if [ -f "$BK/local_rules.xml" ]; then
   LOST="$(comm -23 <(ids "$BK/local_rules.xml") <(ids "$REPO/wazuh/rules/local_rules.xml") || true)"
   if [ -n "$LOST" ]; then
     echo "!! These rule IDs exist on the manager but not in wazuh/rules/local_rules.xml:"
-    sed 's/^/     /' <<<"$LOST"
+    while IFS= read -r id; do echo "     $id"; done <<<"$LOST"
     echo "   Copy them into the repo file first (see $BK/local_rules.xml), or rerun with --force."
     [ "$FORCE" = 1 ] || exit 1
   fi
