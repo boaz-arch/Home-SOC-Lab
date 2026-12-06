@@ -122,7 +122,7 @@ def load_env(path=ENV_FILE):
         pass
     # Real environment variables win (handy for testing).
     for key in ("EMAIL_USER", "EMAIL_PASS", "EMAIL_TO", "SMTP_HOST", "SMTP_PORT",
-                "ALERT_TIMEZONE", "DASHBOARD_URL", "THROTTLE_SECONDS"):
+                "ALERT_TIMEZONE", "DASHBOARD_URL", "THROTTLE_SECONDS", "QUIET_CLAUDE_TOOLING"):
         if os.environ.get(key):
             cfg[key] = os.environ[key]
     cfg.setdefault("SMTP_HOST", "smtp.gmail.com")
@@ -351,12 +351,15 @@ def build_digest_email(day, entries, cfg):
         g["last"] = max(g["last"], item["time"])
     ordered = sorted(groups.items(), key=lambda kv: -kv[1]["count"])
     suppressed = sum(1 for i in entries if i.get("throttled"))
+    tooling = sum(1 for i in entries if i.get("tooling"))
 
     subject = f"[Digest] {len(entries)} low-priority events on {day}"
     lines = [f"Daily digest for {day}", "",
              f"{len(entries)} events on {len(by_agent)} machine(s), {len(ordered)} distinct commands."]
     if suppressed:
         lines.append(f"{suppressed} repeat high alerts were held back by the throttle and are listed here.")
+    if tooling:
+        lines.append(f"{tooling} events came from Claude Code's own PowerShell tool (QUIET_CLAUDE_TOOLING is on) and were not emailed.")
     lines.append("")
     for (agent, rule_id, cmd), g in ordered:
         span = g["first"][11:16] + ("-" + g["last"][11:16] if g["count"] > 1 else "")
@@ -381,6 +384,9 @@ def build_digest_email(day, entries, cfg):
     more = f'<p style="color:#667085;">...and {len(ordered) - 200} more.</p>' if len(ordered) > 200 else ""
     throttle_note = (f'<p style="color:#b54708;">{suppressed} repeat high alerts were held back by the throttle and are included below.</p>'
                      if suppressed else "")
+    if tooling:
+        throttle_note += (f'<p style="color:#475467;">{tooling} events came from Claude Code&#39;s own PowerShell tool '
+                          f'and were not emailed (QUIET_CLAUDE_TOOLING is on).</p>')
     html_body = f"""<!DOCTYPE html>
 <html><body style="margin:0;padding:0;background:#f5f6f8;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f5f6f8;padding:24px 0;"><tr><td align="center">
@@ -464,7 +470,7 @@ def spool_path(day):
     return os.path.join(STATE_DIR, f"digest-{day}.jsonl")
 
 
-def spool(alert, cfg, throttled=False):
+def spool(alert, cfg, throttled=False, tooling=False):
     f = alert_facts(alert)
     when = local_time(alert, cfg)
     data = (alert.get("data") or {}).get("win", {}).get("eventdata", {}) or {}
@@ -478,6 +484,7 @@ def spool(alert, cfg, throttled=False):
         "parent": data.get("parentImage", ""),
         "user": data.get("user", ""),
         "throttled": throttled,
+        "tooling": tooling,
     }
     with Lock(".spool.lock"):
         # File by the day the alert was received, so a late alert never re-opens a
@@ -554,6 +561,28 @@ def throttled(alert, cfg):
     return False
 
 
+# Activity caused by Claude Code's own PowerShell tool while it works on this lab.
+# With QUIET_CLAUDE_TOOLING=true these alerts are not emailed but listed in the
+# daily digest, so nothing is lost. Trade-off: an attacker who copies these exact
+# strings is quietened too, so switch it off when Claude is not working on the lab.
+CLAUDE_TOOLING_MARKERS = (
+    "CLAUDE_CODE_SHELL_LAUNCHER_SCRIPT",
+    "$__claudeCodeScript",
+    "trap{exit 1};$env:PSModulePath=$PSHOME+'/Modules'",
+    "function Write-Result($Json) { [System.Convert]::ToBase64String(",
+)
+
+
+def is_truthy(value):
+    return str(value or "").strip().lower() in ("1", "true", "yes", "on")
+
+
+def is_claude_tooling(alert):
+    data = (alert.get("data") or {}).get("win", {}).get("eventdata", {}) or {}
+    text = " ".join(str(data.get(k, "")) for k in ("commandLine", "parentCommandLine", "scriptBlockText"))
+    return any(m in text for m in CLAUDE_TOOLING_MARKERS)
+
+
 # ------------------------------------------------------------------------ main
 
 SAMPLE_ALERT = {
@@ -609,6 +638,10 @@ def main(argv):
             log(f"digest flush failed: {exc}")
         return
 
+    if is_truthy(cfg.get("QUIET_CLAUDE_TOOLING")) and is_claude_tooling(alert):
+        spool(alert, cfg, tooling=True)
+        log(f"quiet: rule {alert_facts(alert)['rule_id']} came from Claude tooling, moved to digest")
+        return
     if throttled(alert, cfg):
         spool(alert, cfg, throttled=True)
         log(f"throttled rule {alert_facts(alert)['rule_id']} on {alert_facts(alert)['agent']}")

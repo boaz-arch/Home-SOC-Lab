@@ -172,6 +172,27 @@ with mock.patch.object(smtplib, "SMTP", FakeSMTP), mock.patch.object(ce, "load_e
     leftover = [n for n in os.listdir(ce.STATE_DIR) if n.startswith("digest-")]
     check(leftover == [], f"digest spool cleared after sending ({leftover})")
 
+# QUIET_CLAUDE_TOOLING toggle
+tool_alert = json.loads(json.dumps(ce.SAMPLE_ALERT))
+tool_alert["rule"].update(id="100504", level=10)
+tool_alert["data"]["win"]["eventdata"]["commandLine"] = (
+    'powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$__claudeCodeScript = '
+    '$env:CLAUDE_CODE_SHELL_LAUNCHER_SCRIPT; Invoke-Expression -Command $__claudeCodeScript"')
+check(ce.is_claude_tooling(tool_alert), "Claude tooling launch is recognised")
+check(not ce.is_claude_tooling(ce.SAMPLE_ALERT), "ordinary alert is not treated as Claude tooling")
+with open(alert_file, "w") as fh:
+    json.dump(tool_alert, fh)
+for quiet, expect_mail in (("true", False), ("false", True)):
+    sent.clear()
+    ce.STATE_DIR = tempfile.mkdtemp(prefix="homesoc-q-")
+    with mock.patch.object(smtplib, "SMTP", FakeSMTP), \
+            mock.patch.object(ce, "load_env", lambda q=quiet: dict(cfg, QUIET_CLAUDE_TOOLING=q)):
+        ce.main(["x", alert_file, "", ""])
+    check(bool(sent) == expect_mail, f"QUIET_CLAUDE_TOOLING={quiet}: emailed={bool(sent)}")
+    if quiet == "true":
+        spooled = [n for n in os.listdir(ce.STATE_DIR) if n.startswith("digest-")]
+        check(len(spooled) == 1, "quietened alert is kept for the digest")
+
 print()
 if failures:
     print(f"{len(failures)} check(s) failed")

@@ -90,7 +90,7 @@ echo "== Installing files"
 # Only the mail settings go into the container, not the Wazuh API password.
 TMP_ENV="$(mktemp)"
 trap 'rm -f "$TMP_ENV"' EXIT
-grep -E '^(EMAIL_USER|EMAIL_PASS|EMAIL_TO|SMTP_HOST|SMTP_PORT|ALERT_TIMEZONE|DASHBOARD_URL|THROTTLE_SECONDS)=' "$ENV_FILE" > "$TMP_ENV"
+grep -E '^(EMAIL_USER|EMAIL_PASS|EMAIL_TO|SMTP_HOST|SMTP_PORT|ALERT_TIMEZONE|DASHBOARD_URL|THROTTLE_SECONDS|QUIET_CLAUDE_TOOLING)=' "$ENV_FILE" > "$TMP_ENV"
 docker cp "$TMP_ENV" "$C:/var/ossec/etc/custom-email.env"
 docker cp "$REPO/wazuh/rules/local_rules.xml" "$C:/var/ossec/etc/rules/local_rules.xml"
 for f in custom-email custom-email-digest custom-email.py; do

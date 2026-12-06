@@ -183,6 +183,13 @@ decoded text of `-enc` commands, and a short "what to do" step. It is sent as
 HTML with a plain-text version. A repeat of the same rule on the same machine
 within 5 minutes is not emailed again but listed in the digest.
 
+**Claude tooling toggle.** When Claude Code works on the lab, its PowerShell
+tool trips rules such as 91809 (Base64) and 100504 (bypass). With
+`QUIET_CLAUDE_TOOLING=true` those alerts, and only those, skip email and are
+listed in the digest. Switch it on or off live on the Docker host with
+`./scripts/claude-quiet.sh on` / `off` / `status`. Leave it off when Claude is not
+working on the lab: anyone copying those exact strings would be quietened too.
+
 Open [docs/email-preview-alert.html](docs/email-preview-alert.html) and
 [docs/email-preview-digest.html](docs/email-preview-digest.html) in a browser
 to see the layout; `python tests/render_email_preview.py` rebuilds them.
