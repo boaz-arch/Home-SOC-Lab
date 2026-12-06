@@ -1,0 +1,7 @@
+{
+  "expected_rule": "100573",
+  "title": "Manager: agent disconnected (built-in 504)",
+  "origin": "synthetic: made up for this lab; field layout copied from the Wazuh v4.14.11 ruleset samples (ruleset/testing/tests/*.ini) as the eventchannel decoder delivers it",
+  "location": "wazuh-monitord",
+  "event": "ossec: Agent disconnected: 'REXY-any'."
+}

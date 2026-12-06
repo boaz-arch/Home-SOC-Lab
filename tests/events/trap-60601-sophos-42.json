@@ -1,0 +1,26 @@
+{
+  "expected_rule": "100560",
+  "title": "Sophos event 42 is an Application WARNING (built-in 60601 claims it)",
+  "origin": "synthetic: made up for this lab; field layout copied from the Wazuh v4.14.11 ruleset samples (ruleset/testing/tests/*.ini) as the eventchannel decoder delivers it",
+  "location": "EventChannel",
+  "event": {
+    "win": {
+      "system": {
+        "providerName": "Sophos System Protection",
+        "eventID": "42",
+        "level": "3",
+        "task": "0",
+        "opcode": "0",
+        "keywords": "0x80000000000000",
+        "systemTime": "2026-12-06T12:16:00.0000000Z",
+        "eventRecordID": "100016",
+        "processID": "3312",
+        "threadID": "4420",
+        "channel": "Application",
+        "computer": "REXY",
+        "severityValue": "WARNING",
+        "message": "\"File \"C:\\Users\\analyst\\Downloads\\eicar.com\" belongs to virus/spyware 'EICAR-AV-Test'.\""
+      }
+    }
+  }
+}

@@ -6,8 +6,9 @@
   Run scripts/export_from_lab.sh first and diff against this file, so nothing
   else you added on the manager is lost. Duplicate rule IDs stop the manager.
 
-  Parent rule IDs, group names and win.eventdata.* field names were checked
-  against the Wazuh v4.9.2 ruleset:
+  Parent rule IDs and group names are checked against the manager's ruleset
+  by scripts/check_parents.sh on every deploy (all present in v4.14.11).
+  Originally checked against the Wazuh v4.9.2 ruleset:
     sysmon_event1 / sysmon_event_10 / sysmon_event_13  (0595-win-sysmon_rules.xml)
     61647-61649  Sysmon events 19-21, WMI               (0595-win-sysmon_rules.xml)
     91802        PowerShell 4104 script block           (0915-win-powershell_rules.xml)
@@ -27,10 +28,12 @@
 -->
 
 <!-- ======== Process-creation rules that must be checked BEFORE 100500 ========
-     Rules with the same parent are tried in file order and the first match
-     wins. 100500 matches every PowerShell launch, so command-line rules that
-     can also involve PowerShell (Defender tampering, LSASS dumps, schtasks)
-     are defined here, ahead of it. -->
+     Rules with the same parent are tried highest level first, then in file
+     order, and the first match wins. 100500 matches every PowerShell launch,
+     so command-line rules that can also involve PowerShell (Defender
+     tampering, LSASS dumps, schtasks) are defined here, ahead of it, at a
+     higher level. Being level 8+ they are also tried before the level 0-6
+     built-ins such as 92032 (cmd /c), so "cmd /c ..." does not hide them. -->
 <group name="windows,sysmon,homesoc,">
 
   <rule id="100521" level="14">
@@ -88,11 +91,19 @@
   <!-- Built-in rules that win over 100500 for some PowerShell launches:
        92032 (anything started with "cmd /c"), 92027 (PowerShell started by
        PowerShell), 92028 (PowerShell runs a script file), 92065 (started from
-       Windows\Temp). 100506 picks PowerShell back up after them so the checks
-       below still run. Found in live testing: "cmd /c powershell -enc ..."
-       landed on 92032 and never reached 100501. -->
+       Windows\Temp), 92007 (any Set-MpPreference), 92021 (Remove-Item/rm/del).
+       Wazuh tries sibling rules highest level first, and in file order only
+       among equal levels (rules_list.c, _OS_AddRule). These built-ins are level
+       0-6 but load before this file, so at level 3 they beat 100500. 100506
+       picks PowerShell back up after them, so the checks below still run.
+       Found in live testing: "cmd /c powershell -enc ..." landed on 92032 and
+       never reached 100501. Found by tests/logtest.sh: "Set-MpPreference
+       -DisableBehaviorMonitoring $true" stayed on 92007 (level 3).
+       Not if_group sysmon_eid1_detections: that group covers all 82 rules of
+       0800-sysmon_id_1.xml, including levels 10-15 (92009-92015, 92062, ...).
+       A level-3 child replaces its parent's alert, so those would drop to 3. -->
   <rule id="100506" level="3">
-    <if_sid>92032, 92027, 92028, 92065</if_sid>
+    <if_sid>92032, 92027, 92028, 92065, 92007, 92021</if_sid>
     <field name="win.eventdata.image" type="pcre2">(?i)\\+(powershell|pwsh)\.exe$</field>
     <description>PowerShell started: $(win.eventdata.commandLine)</description>
     <mitre>
@@ -113,9 +124,15 @@
     </mitre>
   </rule>
 
+  <!-- -EncodedCommand and every prefix PowerShell accepts (-e, -ec, -en ... -EncodedComman).
+       PowerShell also takes the Unicode dashes U+2013/2014/2015 as a parameter prefix, and
+       the payload may be quoted (Wazuh keeps the quote as \"). Wazuh compiles pcre2 WITHOUT
+       UTF mode, so the dashes are literal alternatives, not a [character class] (a class
+       would match their single bytes). This file must stay UTF-8. The pattern is the same
+       string as ENCODED_COMMAND_PATTERN in custom-email.py (tests/check_repo.py checks it). -->
   <rule id="100501" level="12">
     <if_sid>100500, 100506</if_sid>
-    <field name="win.eventdata.commandLine" type="pcre2">(?i)\s[-/]e(c|n|nc|nco|ncod|ncode|ncoded|ncodedcommand)?\s+[A-Za-z0-9+/=]{16,}</field>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)\s(?:[-/]|–|—|―)e(?:c|n(?:c(?:o(?:d(?:e(?:d(?:c(?:o(?:m(?:m(?:a(?:n(?:d)?)?)?)?)?)?)?)?)?)?)?)?)?\s+\\*["']?([A-Za-z0-9+/=]{16,})</field>
     <description>Encoded PowerShell command</description>
     <mitre>
       <id>T1059.001</id>
@@ -185,12 +202,16 @@
 <group name="windows,sysmon,credential_access,homesoc,">
 
   <!-- 92900 (built-in) already alerts on 0x1010 / 0x40. These are the
-       wider masks used by Mimikatz, procdump and comsvcs MiniDump. -->
+       wider masks used by Mimikatz, procdump and comsvcs MiniDump.
+       Exclusions are anchored to each program's real full path: matching on the
+       file name alone let C:\Users\x\svchost.exe through (masquerading, T1036).
+       taskmgr.exe is NOT excluded: its "Create dump file" on lsass.exe is itself
+       an LSASS dump. -->
   <rule id="100520" level="12">
     <if_group>sysmon_event_10</if_group>
     <field name="win.eventdata.targetImage" type="pcre2">(?i)\\+lsass\.exe$</field>
     <field name="win.eventdata.grantedAccess" type="pcre2">(?i)^0x(1410|1438|143a|1fffff|1f3fff|1f1fff|1f0fff|1010|0810)$</field>
-    <field name="win.eventdata.sourceImage" type="pcre2" negate="yes">(?i)(\\+MsMpEng\.exe|\\+MsSense\.exe|\\+wininit\.exe|\\+csrss\.exe|\\+svchost\.exe|\\+lsm\.exe|\\+wmiprvse\.exe|\\+taskmgr\.exe|\\+vmtoolsd\.exe|\\+Microsoft\\+Windows Defender\\+|\\+ossec-agent\\+)</field>
+    <field name="win.eventdata.sourceImage" type="pcre2" negate="yes">(?i)^C:\\+(Windows\\+System32\\+(wininit|csrss|svchost|lsm|wbem\\+WmiPrvSE)\.exe|ProgramData\\+Microsoft\\+Windows Defender\\+Platform\\+([^\\]+\\+)?[^\\]+\.exe|Program Files\\+Windows Defender\\+MsMpEng\.exe|Program Files\\+Windows Defender Advanced Threat Protection\\+MsSense\.exe|Program Files \(x86\)\\+ossec-agent\\+[^\\]+\.exe|Program Files\\+VMware\\+VMware Tools\\+vmtoolsd\.exe)$</field>
     <options>no_full_log</options>
     <description>LSASS memory opened by $(win.eventdata.sourceImage), possible credential dumping</description>
     <mitre>
@@ -212,10 +233,13 @@
     </mitre>
   </rule>
 
-  <!-- Defender/Operational 5007: config changed; escalate only when an exclusion was added -->
+  <!-- Defender/Operational 5007: config changed; escalate only when an exclusion was ADDED.
+       The event carries "Old Value" and "New Value" (decoded as oldValue / newValue).
+       Matching the whole message also fired when an exclusion was removed, because
+       the removed path is then in the old value. -->
   <rule id="100531" level="12">
     <if_sid>62154</if_sid>
-    <field name="win.system.message" type="pcre2">(?i)\\+Exclusions\\+</field>
+    <field name="win.eventdata.newValue" type="pcre2">(?i)\\+Exclusions\\+</field>
     <description>Microsoft Defender exclusion added</description>
     <mitre>
       <id>T1562.001</id>
@@ -302,6 +326,160 @@
     <options>no_full_log</options>
     <description>Sophos security event: $(win.system.message)</description>
     <group>antivirus,</group>
+  </rule>
+
+</group>
+
+<!-- ============ Sensor tampering, ransomware prep, log clearing ============
+     Command-line rules here are level 12-14, so Wazuh tries them before the
+     level 0-6 built-in siblings (92032 cmd /c, 92027, 92007 ...), whatever the
+     file order. Checked against the v4.14.11 ruleset: no built-in rule covers
+     these commands (92023 = PowerShell + VSS + SAM only). -->
+<group name="windows,sysmon,homesoc,">
+
+  <!-- Stopping, deleting or unloading the sensors that feed this SOC.
+       Level 13: never throttled by the email integration. -->
+  <rule id="100570" level="13">
+    <if_group>sysmon_event1</if_group>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)(\bsc(\.exe)?\s+(\\+\S+\s+)?(stop|delete|config|pause)\s+["']?(Sysmon64|Sysmon|SysmonDrv|WazuhSvc|OssecSvc)\b|\bnet1?(\.exe)?\s+stop\s+["']?(Sysmon64|Sysmon|WazuhSvc|OssecSvc)\b|\b(Stop|Set|Suspend)-Service\b.*\b(Sysmon64|Sysmon|WazuhSvc|OssecSvc)\b|\bfltmc(\.exe)?\s+(unload|detach)\s+SysmonDrv\b|\bsysmon(64)?(\.exe)?\s+[-/]u\b)</field>
+    <description>Command to stop or remove a security sensor (Sysmon / Wazuh agent): $(win.eventdata.commandLine)</description>
+    <mitre>
+      <id>T1562.001</id>
+      <id>T1562.006</id>
+    </mitre>
+    <group>sensor_tampering,</group>
+  </rule>
+
+  <!-- Ransomware preparation: deleting shadow copies, backups and recovery. -->
+  <rule id="100575" level="14">
+    <if_group>sysmon_event1</if_group>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)(\bvssadmin(\.exe)?\s+(delete\s+shadows|resize\s+shadowstorage)|\bwmic(\.exe)?\s.*\bshadowcopy\s+delete|Win32_ShadowCopy.*\b(Delete|Remove-(WmiObject|CimInstance))|\bwbadmin(\.exe)?\s+delete\s+(catalog|systemstatebackup|backup)|\bbcdedit(\.exe)?\s.*\b(recoveryenabled\s+(no|off|0)|bootstatuspolicy\s+ignoreallfailures))</field>
+    <description>Backups or shadow copies being deleted (ransomware preparation): $(win.eventdata.commandLine)</description>
+    <mitre>
+      <id>T1490</id>
+    </mitre>
+  </rule>
+
+  <!-- Clearing event logs from the command line (the logs themselves: 100578/100579) -->
+  <rule id="100576" level="12">
+    <if_group>sysmon_event1</if_group>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)(\bwevtutil(\.exe)?\s+(cl|clear-log)\b|\b(Clear|Remove)-EventLog\b|\bClearLog\s*\()</field>
+    <description>Command to clear Windows event logs: $(win.eventdata.commandLine)</description>
+    <mitre>
+      <id>T1070.001</id>
+    </mitre>
+  </rule>
+
+  <!-- Living-off-the-land downloads and proxy execution. 92075 (built-in, 12)
+       already covers certutil -urlcache writing an .exe/.dll and wins on a tie;
+       this covers any certutil download and the other binaries. -->
+  <rule id="100580" level="12">
+    <if_group>sysmon_event1</if_group>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)(\bcertutil(\.exe)?\s.*[-/](urlcache|verifyctl)\b.*\b(https?|ftp)://|\bmshta(\.exe)?["']?\s+["']?(https?://|ftp://|javascript:|vbscript:)|\bregsvr32(\.exe)?\s.*[-/]i:\s*["']?(https?|ftp)://|\bregsvr32(\.exe)?\s.*\bscrobj(\.dll)?\b|\brundll32(\.exe)?\s.*\bjavascript:|\bbitsadmin(\.exe)?\s.*[-/](transfer|addfile)\b)</field>
+    <description>Windows binary used to download or run remote code: $(win.eventdata.commandLine)</description>
+    <mitre>
+      <id>T1105</id>
+      <id>T1218</id>
+      <id>T1197</id>
+    </mitre>
+  </rule>
+
+</group>
+
+<group name="windows,sysmon,homesoc,sensor_tampering,">
+
+  <!-- Sysmon event 4: Sysmon service state changed (built-in 61606 is level 0) -->
+  <rule id="100571" level="12">
+    <if_sid>61606</if_sid>
+    <field name="win.eventdata.state" type="pcre2">(?i)^Stopped$</field>
+    <description>Sysmon service was stopped</description>
+    <mitre>
+      <id>T1562.001</id>
+    </mitre>
+  </rule>
+
+  <!-- Sysmon event 16: configuration changed (built-in 61644 is level 0).
+       Expected after "sysmon64 -c" from this repo; anything else is suspicious. -->
+  <rule id="100572" level="12">
+    <if_sid>61644</if_sid>
+    <description>Sysmon configuration was changed: $(win.eventdata.configuration)</description>
+    <mitre>
+      <id>T1562.006</id>
+    </mitre>
+  </rule>
+
+</group>
+
+<!-- Wazuh agent stopped / disconnected (built-in 504 / 506 are level 3).
+     These alerts come from the manager, so the email names the manager, and
+     the agent is in the text: "Agent stopped: 'REXY->any'". A normal shutdown
+     or sleep also produces them. -->
+<group name="ossec,homesoc,sensor_tampering,">
+
+  <rule id="100573" level="12">
+    <if_sid>504</if_sid>
+    <description>Wazuh agent disconnected (stopped reporting to the manager)</description>
+    <mitre>
+      <id>T1562.001</id>
+    </mitre>
+  </rule>
+
+  <rule id="100574" level="12">
+    <if_sid>506</if_sid>
+    <description>Wazuh agent stopped</description>
+    <mitre>
+      <id>T1562.001</id>
+    </mitre>
+  </rule>
+
+</group>
+
+<group name="windows,homesoc,log_clearing,">
+
+  <!-- Clearing logs inside a script (event 4104), e.g. Clear-EventLog in a .ps1 -->
+  <rule id="100577" level="12">
+    <if_sid>91802</if_sid>
+    <field name="win.eventdata.scriptBlockText" type="pcre2">(?i)(\b(Clear|Remove)-EventLog\b|\bwevtutil(\.exe)?\s+(cl|clear-log)\b|\.ClearLog\s*\()</field>
+    <description>PowerShell script clears Windows event logs</description>
+    <mitre>
+      <id>T1070.001</id>
+    </mitre>
+  </rule>
+
+  <!-- Security 1102 "audit log was cleared": built-in 60117 (9) / 63103 (5) -->
+  <rule id="100578" level="12">
+    <if_sid>60117, 63103</if_sid>
+    <description>Windows Security log was cleared</description>
+    <mitre>
+      <id>T1070.001</id>
+    </mitre>
+  </rule>
+
+  <!-- System 104 "log file was cleared": built-in 63104 (5) -->
+  <rule id="100579" level="12">
+    <if_sid>63104</if_sid>
+    <description>A Windows event log was cleared (System event 104)</description>
+    <mitre>
+      <id>T1070.001</id>
+    </mitre>
+  </rule>
+
+</group>
+
+<group name="windows,homesoc,account_changes,">
+
+  <!-- Security 4720: user account created. Built-in 60109 (level 8) also covers
+       4722 (account enabled); only creation is raised to an email.
+       Adding a member to Administrators (4732, S-1-5-32-544) is already level 12
+       in the built-in rule 60154, privileged domain groups (4728) in 60159 /
+       60162 / 60164, so they are not duplicated here. -->
+  <rule id="100581" level="10">
+    <if_sid>60109</if_sid>
+    <field name="win.system.eventID">^4720$</field>
+    <description>New user account created: $(win.eventdata.targetUserName)</description>
+    <mitre>
+      <id>T1136.001</id>
+    </mitre>
   </rule>
 
 </group>

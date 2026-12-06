@@ -10,9 +10,10 @@
 secrets/
 credentials*.json
 
-# Local test scripts that may hold real credentials
-*_test.py
-test_*.py
+# Local test scripts that may hold real credentials, at the repo root only.
+# (Unanchored, these patterns also hid real tests in tests/.)
+/*_test.py
+/test_*.py
 
 # Python
 venv/

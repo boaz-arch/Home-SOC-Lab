@@ -1,0 +1,38 @@
+{
+  "expected_rule": "100581",
+  "title": "Security 4720: user account created",
+  "origin": "synthetic: made up for this lab; field layout copied from the Wazuh v4.14.11 ruleset samples (ruleset/testing/tests/*.ini) as the eventchannel decoder delivers it",
+  "location": "EventChannel",
+  "event": {
+    "win": {
+      "system": {
+        "providerName": "Microsoft-Windows-Security-Auditing",
+        "eventID": "4720",
+        "level": "0",
+        "task": "0",
+        "opcode": "0",
+        "keywords": "0x8020000000000000",
+        "systemTime": "2026-12-06T12:43:00.0000000Z",
+        "eventRecordID": "100043",
+        "processID": "3312",
+        "threadID": "4420",
+        "channel": "Security",
+        "computer": "REXY",
+        "severityValue": "AUDIT_SUCCESS",
+        "message": "\"A user account was created.\"",
+        "providerGuid": "{54849625-5478-4994-a5ba-3e3b0328c30d}"
+      },
+      "eventdata": {
+        "targetUserName": "homesoctest",
+        "targetDomainName": "REXY",
+        "targetSid": "S-1-5-21-1111111111-2222222222-3333333333-1002",
+        "subjectUserSid": "S-1-5-21-1111111111-2222222222-3333333333-1001",
+        "subjectUserName": "analyst",
+        "subjectDomainName": "REXY",
+        "subjectLogonId": "0x5a1f2",
+        "samAccountName": "homesoctest",
+        "userAccountControl": "%%2080"
+      }
+    }
+  }
+}

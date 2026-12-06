@@ -1,0 +1,36 @@
+{
+  "expected_rule": "100550",
+  "title": "PowerShell's __PSScriptPolicyTest_ file (built-in 92213 rates it 15)",
+  "origin": "synthetic: made up for this lab; field layout copied from the Wazuh v4.14.11 ruleset samples (ruleset/testing/tests/*.ini) as the eventchannel decoder delivers it",
+  "location": "EventChannel",
+  "event": {
+    "win": {
+      "system": {
+        "providerName": "Microsoft-Windows-Sysmon",
+        "eventID": "11",
+        "level": "4",
+        "task": "0",
+        "opcode": "0",
+        "keywords": "0x8000000000000000",
+        "systemTime": "2026-12-06T12:17:00.0000000Z",
+        "eventRecordID": "100017",
+        "processID": "3312",
+        "threadID": "4420",
+        "channel": "Microsoft-Windows-Sysmon/Operational",
+        "computer": "REXY",
+        "severityValue": "INFORMATION",
+        "message": "\"File created:\r\nUtcTime: 2026-12-06 12:00:00.000\r\nProcessGuid: {4dc16835-0000-6130-0000-000000004000}\r\nProcessId: 7712\r\nImage: C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe\r\nTargetFilename: C:\\Users\\analyst\\AppData\\Local\\Temp\\__PSScriptPolicyTest_ab12cd34.x1y.ps1\r\nCreationUtcTime: 2026-12-06 12:00:00.000\r\nUser: REXY\\analyst\"",
+        "providerGuid": "{5770385f-c22a-43e0-bf4c-06f5698ffbd9}"
+      },
+      "eventdata": {
+        "utcTime": "2026-12-06 12:00:00.000",
+        "processGuid": "{4dc16835-0000-6130-0000-000000004000}",
+        "processId": "7712",
+        "image": "C:\\\\Windows\\\\System32\\\\WindowsPowerShell\\\\v1.0\\\\powershell.exe",
+        "targetFilename": "C:\\\\Users\\\\analyst\\\\AppData\\\\Local\\\\Temp\\\\__PSScriptPolicyTest_ab12cd34.x1y.ps1",
+        "creationUtcTime": "2026-12-06 12:00:00.000",
+        "user": "REXY\\\\analyst"
+      }
+    }
+  }
+}

@@ -12,7 +12,9 @@
 # Safe by design:
 #   * copies the current manager files to backups/<timestamp>/ first
 #   * refuses to drop custom rule IDs that exist on the manager but not here
-#   * runs wazuh-analysisd -t and rolls back if the config does not load
+#   * checks every built-in parent rule / group still exists (check_parents.sh)
+#   * runs verify-agent-conf and wazuh-analysisd -t and rolls back on failure
+#   * waits for analysisd and integratord to come back after the restart
 set -euo pipefail
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
@@ -54,12 +56,22 @@ if [ -f "$BK/local_rules.xml" ]; then
   LOST="$(comm -23 <(ids "$BK/local_rules.xml") <(ids "$REPO/wazuh/rules/local_rules.xml") || true)"
   if [ -n "$LOST" ]; then
     echo "!! These rule IDs exist on the manager but not in wazuh/rules/local_rules.xml:"
-    echo "$LOST" | sed 's/^/     /'
+    while IFS= read -r id; do echo "     $id"; done <<<"$LOST"
     echo "   Copy them into the repo file first (see $BK/local_rules.xml), or rerun with --force."
     [ "$FORCE" = 1 ] || exit 1
   fi
   echo "== Rule changes (old -> new):"
   diff -u "$BK/local_rules.xml" "$REPO/wazuh/rules/local_rules.xml" | grep -E '^[+-]\s*<rule id' || echo "   (no rule ID changes)"
+fi
+
+# Built-in rule IDs and groups move between Wazuh releases. A missing if_group
+# passes wazuh-analysisd -t but the rule silently never fires, so check them
+# against the ruleset the manager actually runs, in the dry run too.
+echo "== Checking built-in parents of the custom rules"
+docker cp "$C:/var/ossec/ruleset/rules" "$BK/ruleset-rules"
+if ! bash "$REPO/scripts/check_parents.sh" "$BK/ruleset-rules" "$REPO/wazuh/rules/local_rules.xml"; then
+  echo "!! Not deploying: change the parents in wazuh/rules/local_rules.xml first."
+  exit 1
 fi
 
 NEED_INTEGRATION=1
@@ -72,15 +84,21 @@ if [ "$APPLY" = 0 ]; then
   echo "  - install the custom-email integration and its settings (from .env)"
   echo "  - install wazuh/shared/default/agent.conf (PowerShell 4104 + Defender channels)"
   [ "$NEED_INTEGRATION" = 1 ] && echo "  - add the <integration> blocks to ossec.conf${MANAGER_CONF_HOST:+ and $MANAGER_CONF_HOST}"
-  echo "  - test the config with wazuh-analysisd -t, then restart the manager"
+  echo "  - check agent.conf with verify-agent-conf and the config with wazuh-analysisd -t (roll back on failure)"
+  echo "  - restart the manager and wait up to 60 s for analysisd and integratord"
   exit 0
 fi
 
 rollback() {
-  echo "!! Config test failed, restoring backup"
+  echo "!! ${1:-Config test} failed, restoring backup"
   [ -f "$BK/local_rules.xml" ] && docker cp "$BK/local_rules.xml" "$C:/var/ossec/etc/rules/local_rules.xml"
   docker cp "$BK/ossec.conf" "$C:/var/ossec/etc/ossec.conf"
-  [ -f "$BK/agent.conf" ] && docker cp "$BK/agent.conf" "$C:/var/ossec/etc/shared/default/agent.conf"
+  # No old agent.conf: remove the new one, or agents would download the broken file.
+  if [ -f "$BK/agent.conf" ]; then
+    docker cp "$BK/agent.conf" "$C:/var/ossec/etc/shared/default/agent.conf"
+  else
+    docker exec "$C" rm -f /var/ossec/etc/shared/default/agent.conf
+  fi
   [ -f "$BK/wazuh_manager.conf" ] && cp "$BK/wazuh_manager.conf" "$MANAGER_CONF_HOST"
   docker exec "$C" chown wazuh:wazuh /var/ossec/etc/rules/local_rules.xml /var/ossec/etc/ossec.conf || true
   exit 1
@@ -135,10 +153,33 @@ if [ "$NEED_INTEGRATION" = 1 ]; then
 fi
 
 echo "== Testing configuration"
-docker exec "$C" /var/ossec/bin/wazuh-analysisd -t || rollback
+# A broken agent.conf is pushed to every agent in the group, so test it first.
+docker exec "$C" /var/ossec/bin/verify-agent-conf -f /var/ossec/etc/shared/default/agent.conf   || rollback "verify-agent-conf"
+docker exec "$C" /var/ossec/bin/wazuh-analysisd -t || rollback "wazuh-analysisd -t"
 
 echo "== Restarting the manager"
 docker exec "$C" /var/ossec/bin/wazuh-control restart
+
+# Detection needs analysisd and email needs integratord. A restart can return
+# before they are up (or they can die on load), so wait and say so plainly.
+echo "== Waiting up to 60 s for wazuh-analysisd and wazuh-integratord"
+UP=0
+STATUS=""
+for _ in $(seq 1 12); do
+  STATUS="$(docker exec "$C" /var/ossec/bin/wazuh-control status 2>/dev/null || true)"
+  if grep -q "wazuh-analysisd is running" <<<"$STATUS" && grep -q "wazuh-integratord is running" <<<"$STATUS"; then
+    UP=1
+    break
+  fi
+  sleep 5
+done
+if [ "$UP" = 1 ]; then
+  echo "   analysisd and integratord are running"
+else
+  echo "!! WARNING: after 60 s these are still not running (no detection or no email until fixed):"
+  grep -E "wazuh-(analysisd|integratord)" <<<"$STATUS" | sed 's/^/     /' || true
+  echo "   Check: docker exec $C tail -50 /var/ossec/logs/ossec.log"
+fi
 
 echo
 echo "Done. Backups are in $BK"

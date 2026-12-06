@@ -5,7 +5,7 @@ A home Security Operations Center built on **Wazuh 4.14**, **Sysmon** and
 rules mapped to MITRE ATT&CK, and emails a clear, readable alert when something
 suspicious happens. Low-priority activity is collected into one email a day.
 
-![Wazuh](https://img.shields.io/badge/Wazuh-4.14.11-blue) ![Sysmon](https://img.shields.io/badge/Sysmon-15.x-informational) ![Rules](https://img.shields.io/badge/custom%20rules-24-success) ![MITRE](https://img.shields.io/badge/MITRE%20ATT%26CK-mapped-red)
+[![CI](https://github.com/boaz-arch/Home-SOC-Lab/actions/workflows/ci.yml/badge.svg)](https://github.com/boaz-arch/Home-SOC-Lab/actions/workflows/ci.yml) ![Wazuh](https://img.shields.io/badge/Wazuh-4.14.11-blue) ![Sysmon](https://img.shields.io/badge/Sysmon-15.x-informational) ![Rules](https://img.shields.io/badge/custom%20rules-36-success) ![MITRE](https://img.shields.io/badge/MITRE%20ATT%26CK-mapped-red)
 
 ---
 
@@ -21,8 +21,9 @@ suspicious happens. Low-priority activity is collected into one email a day.
 8. [Upgrading Wazuh](#upgrading-wazuh)
 9. [Repository layout](#repository-layout)
 10. [Troubleshooting](#troubleshooting)
-11. [Skills demonstrated](#skills-demonstrated)
-12. [Roadmap](#roadmap)
+11. [Lessons learned](#lessons-learned)
+12. [Skills demonstrated](#skills-demonstrated)
+13. [Roadmap](#roadmap)
 
 ---
 
@@ -77,12 +78,19 @@ edited on the PC for them.
 All custom rules are in [`wazuh/rules/local_rules.xml`](wazuh/rules/local_rules.xml)
 (IDs 100500-100599). **Level 10 and above sends an email right away.**
 
+ATT&CK coverage: [`docs/attack-coverage.json`](docs/attack-coverage.json) is a
+[MITRE ATT&CK Navigator](https://mitre-attack.github.io/attack-navigator/) layer
+built from the `<mitre>` tags (open it with *Open Existing Layer > Upload from
+local*). Each technique is coloured by the highest level of the rules that
+cover it. `python tools/attack_coverage.py` rebuilds it, and `check_repo.py`
+fails if the layer is out of date.
+
 ### PowerShell
 | Rule | Level | Detects | MITRE |
 |---|---|---|---|
 | 100500 | 3 | Any PowerShell launch (daily digest only) | T1059.001 |
-| 100506 | 3 | Same, for launches that built-in rules claim first (`cmd /c`, scripts, PowerShell-from-PowerShell) | T1059.001 |
-| 100501 | 12 | Encoded command (`-enc` and every abbreviation) | T1059.001, T1027 |
+| 100506 | 3 | Same, for launches that built-in rules claim first (`cmd /c`, scripts, PowerShell-from-PowerShell, `Set-MpPreference`, `Remove-Item`) | T1059.001 |
+| 100501 | 12 | Encoded command (`-e` ... `-EncodedCommand`, any prefix, with `-`, `/` or the Unicode dashes `–` `—` `―`, payload quoted or not) | T1059.001, T1027 |
 | 100502 | 12 | Downloads content (WebClient, `iwr`, BITS, `irm`) | T1105 |
 | 100503 | 12 | Started by Office, mshta, wscript, rundll32 or WMI | T1204.002 |
 | 100504 | 10 | Hidden window, `-ep bypass`, `iex` | T1564.003 |
@@ -92,14 +100,14 @@ All custom rules are in [`wazuh/rules/local_rules.xml`](wazuh/rules/local_rules.
 ### Credential access
 | Rule | Level | Detects | MITRE |
 |---|---|---|---|
-| 100520 | 12 | LSASS opened with dump-level access by an unknown process | T1003.001 |
+| 100520 | 12 | LSASS opened with dump-level access by anything except a few system programs at their real full path (a copied `svchost.exe` elsewhere is flagged; so is Task Manager's dump) | T1003.001 |
 | 100521 | 14 | LSASS dump commands (comsvcs MiniDump, procdump `-ma`) | T1003.001 |
 
 ### Defense evasion
 | Rule | Level | Detects | MITRE |
 |---|---|---|---|
 | 100530 | 12 | Defender real-time protection turned off (event 5001) | T1562.001 |
-| 100531 | 12 | Defender exclusion added (event 5007) | T1562.001 |
+| 100531 | 12 | Defender exclusion added (event 5007, new value only; removing one does not alert) | T1562.001 |
 | 100532, 100534 | 12 | Commands that add exclusions, disable protection or stop WinDefend | T1562.001 |
 | 100533 | 12 | Registry values that disable Defender | T1562.001 |
 
@@ -113,6 +121,35 @@ All custom rules are in [`wazuh/rules/local_rules.xml`](wazuh/rules/local_rules.
 | 100544 | 12 | Service installed from a suspicious path | T1543.003 |
 | 100545 | 12 | WMI event subscription (fileless persistence) | T1546.003 |
 
+### Sensor tampering
+| Rule | Level | Detects | MITRE |
+|---|---|---|---|
+| 100570 | 13 | `sc stop/delete/config`, `net stop`, `Stop-Service` against Sysmon or the Wazuh agent, `fltmc unload SysmonDrv`, `sysmon -u` | T1562.001, T1562.006 |
+| 100571 | 12 | Sysmon service stopped (Sysmon event 4) | T1562.001 |
+| 100572 | 12 | Sysmon configuration changed (Sysmon event 16; also fires after your own `sysmon64 -c`) | T1562.006 |
+| 100573 | 12 | Wazuh agent disconnected (built-in 504; also on sleep or shutdown) | T1562.001 |
+| 100574 | 12 | Wazuh agent stopped (built-in 506; also on a normal shutdown) | T1562.001 |
+
+### Impact and anti-forensics
+| Rule | Level | Detects | MITRE |
+|---|---|---|---|
+| 100575 | 14 | Shadow copies, backups or recovery deleted: `vssadmin delete shadows`, `wmic shadowcopy delete`, `wbadmin delete catalog`, `bcdedit ... recoveryenabled no` | T1490 |
+| 100576 | 12 | `wevtutil cl`, `Clear-EventLog` on a command line | T1070.001 |
+| 100577 | 12 | `Clear-EventLog` / `wevtutil cl` inside a PowerShell script block (4104) | T1070.001 |
+| 100578 | 12 | Security log cleared (event 1102, built-in 63103/60117) | T1070.001 |
+| 100579 | 12 | Any other event log cleared (System event 104, built-in 63104) | T1070.001 |
+
+### Downloads with built-in Windows programs
+| Rule | Level | Detects | MITRE |
+|---|---|---|---|
+| 100580 | 12 | `certutil -urlcache`/`-split -f http`, `mshta http`/`javascript:`, `regsvr32 /i:http` or `scrobj.dll`, `rundll32 javascript:`, `bitsadmin /transfer` | T1105, T1218, T1197 |
+
+### Accounts
+| Rule | Level | Detects | MITRE |
+|---|---|---|---|
+| 100581 | 10 | New local user account (Security 4720, built-in 60109 is level 8) | T1136.001 |
+| *built-in 60154* | 12 | Member added to Administrators (4732, SID S-1-5-32-544). Already emails, so there is no custom rule | T1098 |
+
 ### Antivirus
 | Rule | Level | Detects |
 |---|---|---|
@@ -125,16 +162,23 @@ All custom rules are in [`wazuh/rules/local_rules.xml`](wazuh/rules/local_rules.
 | 100550 | 0 | PowerShell's own `__PSScriptPolicyTest_*.ps1` temp file, which the built-in rule 92213 rates level 15 |
 
 **How the rules fit the built-in ruleset.** In Wazuh, rules that share a parent
-are tried in order, and the first match wins. Several built-in rules claim
-events before a custom rule sees them, so the custom rules hang off those too:
+are tried **highest level first**, and in file order only when levels are
+equal. The first match wins. The built-in rules load before `local_rules.xml`,
+so an equal-level built-in sibling claims an event before a custom rule sees it.
+The custom rules therefore also hang off those built-ins:
 
-- 92032 (`cmd /c`), 92027 and 92028 claim PowerShell launches.
+- 92032 (`cmd /c`), 92027, 92028, 92065, 92007 (`Set-MpPreference`) and 92021
+  (`Remove-Item`) claim PowerShell launches ahead of the level-3 rule 100500.
+  Rule 100506 picks them back up.
 - 92302 claims Run keys written with `reg.exe`.
 - 60601 claims every Application-log warning.
 
-Live testing found each of these cases, and the comments in the rule file
-explain each one. The rule parents were checked against both the 4.9.2 and
-4.14.11 rulesets.
+A level-12 custom rule such as 100532 is tried before the level-3 92032 anyway.
+
+Live testing or the engine test suite found each of these cases, and the
+comments in the rule file explain each one. Every built-in parent (31 of them)
+was checked against the 4.14.11 ruleset with `scripts/check_parents.sh`, which
+the deploy script runs again on every deploy.
 
 ---
 
@@ -153,14 +197,21 @@ Each alert email contains:
 - **What to do**: a short, practical next step
 - an HTML version with a plain-text fallback
 
-Previews: [alert](docs/email-preview-alert.html) and [daily digest](docs/email-preview-digest.html)
-(open them in a browser; `python tests/render_email_preview.py` rebuilds them).
+| Alert email | Daily digest (with a failed send at the top) |
+|---|---|
+| ![Alert email preview](docs/email-preview-alert.png) | ![Daily digest preview](docs/email-preview-digest.png) |
+
+`python tests/render_email_preview.py` rebuilds the HTML previews
+([alert](docs/email-preview-alert.html), [digest](docs/email-preview-digest.html))
+and these PNGs. It renders them with Playwright, or with a local Chrome, Chromium
+or Edge running headless.
 
 | Sent as | When |
 |---|---|
 | Immediate email | Any alert of level 10 or higher |
-| Daily digest (07:00 Israel time) | Plain PowerShell launches (100500 / 100506), plus repeats held back by the throttle |
-| Not emailed | The same rule on the same machine within 5 minutes (`THROTTLE_SECONDS`). It goes to the digest instead. |
+| Daily digest (05:00 UTC = 07:00 Israel time in winter, 08:00 in summer) | Plain PowerShell launches (100500 / 100506), plus repeats held back by the throttle |
+| Not emailed | The same rule, machine **and command line / script block** within 5 minutes (`THROTTLE_SECONDS`). It goes to the digest instead. Level 13+ is never held back. |
+| At the top of the next digest | An alert whose own email failed (SMTP down, wrong password). The throttle is only armed after a successful send, so the next repeat is emailed again. |
 
 ---
 
@@ -207,12 +258,17 @@ Here is what `deploy_to_manager.sh --apply` does, in order:
 
 1. Backs up the current rules and config to `backups/<time>/`.
 2. Refuses to drop a rule ID that exists only on the manager.
-3. Installs the rules, the integration and the agent config.
-4. Adds the `<integration>` blocks to both `ossec.conf` and `wazuh_manager.conf`.
-5. Runs `wazuh-analysisd -t` and rolls back if the test fails.
-6. Restarts the manager.
+3. Checks that every built-in parent (`if_sid` / `if_group`) of the custom rules
+   exists in the manager's ruleset (`scripts/check_parents.sh`). The dry run does this too, and both stop if one is missing.
+4. Installs the rules, the integration and the agent config.
+5. Adds the `<integration>` blocks to both `ossec.conf` and `wazuh_manager.conf`.
+6. Runs `verify-agent-conf` on the new `agent.conf` and `wazuh-analysisd -t`, and rolls back if either fails.
+7. Restarts the manager and waits up to 60 s for `wazuh-analysisd` and
+   `wazuh-integratord` to run. If they don't, it prints a warning.
 
-Daily digest (pick one):
+Daily digest (pick one). Both run at 05:00 in the Docker host's clock, which on
+the lab host is UTC (`timedatectl`). That is 07:00 Israel time in winter and
+08:00 in summer. On a host set to Asia/Jerusalem, use `0 7` instead:
 
 ```bash
 sudo cp scripts/homesoc-digest.cron /etc/cron.d/homesoc-digest      # system cron
@@ -233,6 +289,7 @@ sysmon64 -c .\endpoint\sysmon\sysmonconfig.xml
 
 ```bash
 python3 tests/check_repo.py      # offline: XML, rule regexes, email, throttle, digest, toggle
+bash tests/logtest.sh            # engine test in a throwaway 4.14.11 container (needs Docker)
 ```
 
 ---
@@ -271,6 +328,14 @@ The match is deliberately narrow, so a real attack still emails:
 
 [docs/testing.md](docs/testing.md) has a safe manual test for each rule (run
 from `cmd.exe`) and the matching Atomic Red Team tests.
+
+**Engine test (CI).** [`tests/events/`](tests/events/) holds one sample event
+per custom rule, in the JSON shape the Windows eventchannel decoder produces,
+including the known sibling-rule traps. [`tests/logtest.sh`](tests/logtest.sh)
+starts a throwaway `wazuh/wazuh-manager:4.14.11` container, loads
+`local_rules.xml`, sends every sample through `wazuh-logtest`, and fails if an
+event ends on a different rule than expected. CI runs it on every push and pull
+request, together with `check_repo.py`, shellcheck and PSScriptAnalyzer.
 
 These ran on the live lab on 2026-12-06:
 
@@ -316,12 +381,18 @@ endpoint/sysmon/sysmonconfig.xml       Sysmon config the rules rely on
 endpoint/wazuh-agent/ossec.conf        agent config exported from REXY (manager IP removed)
 endpoint/Enable-ScriptBlockLogging.ps1 turns on PowerShell event 4104
 scripts/deploy_to_manager.sh           backup, install, config test, restart (dry run by default)
+scripts/check_parents.sh               checks every built-in parent rule/group still exists
 scripts/export_from_lab.sh             snapshot the running lab, passwords redacted
 scripts/claude-quiet.sh                toggle for alerts caused by Claude's tooling
 scripts/homesoc-digest.cron            daily digest schedule
 tools/recent_alerts.py                 list recent alerts from the indexer (TLS verified)
+tools/attack_coverage.py               builds docs/attack-coverage.json (ATT&CK Navigator layer)
 tests/check_repo.py                    offline checks (XML, regexes, email, digest, toggle)
-tests/render_email_preview.py          rebuilds the email previews in docs/
+tests/events/                          one sample event per rule, with its expected rule ID
+tests/logtest.sh                       runs the samples through wazuh-logtest 4.14.11 in Docker
+tests/logtest_runner.py                the logtest client used inside that container
+.github/workflows/ci.yml               CI: checks, shellcheck, PSScriptAnalyzer, logtest
+tests/render_email_preview.py          rebuilds the email previews (HTML + PNG) in docs/
 docs/testing.md                        how to test every rule
 docs/upgrade-4.14.md                   upgrade guide and rollback
 ```
@@ -337,6 +408,41 @@ docs/upgrade-4.14.md                   upgrade guide and rollback
 | Every alert arrives twice | The old `wazuh_file_email.py` service is still running. Run `sudo systemctl disable --now wazuh-alerts.service`. |
 | Too many emails while Claude is working | `./scripts/claude-quiet.sh on 4` |
 | Manager will not start after a rule change | The deploy script rolls back automatically. To check by hand, run `docker exec single-node-wazuh.manager-1 /var/ossec/bin/wazuh-analysisd -t`. |
+
+---
+
+## Lessons learned
+
+**A rule that is never reached looks exactly like a rule that works.** Wazuh
+raises no error when a custom rule loses to a built-in sibling. The alert just
+never comes. Each of these was found in live testing or by the engine test suite:
+
+| Built-in | What it did | Fix |
+|---|---|---|
+| 92032 (`cmd /c`, level 3) | `cmd /c powershell -enc ...` matched 92032 before 100500 (also level 3, but loaded later), so 100501 never ran | 100506 hangs PowerShell back off 92032 and the other low-level built-ins (92027, 92028, 92065, 92007, 92021) |
+| 92302 (Run key via `reg.exe`) | `reg add ...\Run` matched 92302, a child of 92300, so 100540 (child of 92300 only) never saw it | 100540 has both 92300 and 92302 as parents |
+| 60601 (Application warning) | Sophos event 42 is a warning, so 60601 claimed it before anything hanging off 60003 | 100560/100561 hang off 60003 and 60600-60602 |
+| 92213 (file in `AppData\Local\Temp`, level 15) | Every PowerShell start writes `__PSScriptPolicyTest_*.ps1`, so every launch emailed as critical | 100550 (level 0) silences only that exact file from `powershell.exe` |
+
+What the engine tests taught on top of that:
+
+- **Siblings are tried highest level first**, and in file order only among
+  equal levels (`_OS_AddRule` in `rules_list.c`). A level-12 rule beats the
+  level-3 92032, but a level-3 rule loses to every level-3 built-in that loads
+  before it.
+- **A child replaces its parent's alert, level included.** Making the level-3
+  100506 a child of `sysmon_eid1_detections` would have turned the level-13
+  Defender tampering alerts (92009-92015) into digest entries.
+- **Wazuh's PCRE2 is not in UTF mode.** `[–—―]` would match single bytes, so
+  100501 lists the Unicode dashes as separate alternatives.
+- **`wazuh-logtest` does not run Windows events through the eventchannel
+  decoder.** The test container switches rule 60000 to `decoded_as json`, as
+  Wazuh's own ruleset tests do.
+
+The guard: [`tests/logtest.sh`](tests/logtest.sh) runs one sample per rule,
+plus every trap above, through the real 4.14.11 engine in CI. A rule change
+that lets a built-in claim the event first now fails the build before it
+reaches the manager.
 
 ---
 

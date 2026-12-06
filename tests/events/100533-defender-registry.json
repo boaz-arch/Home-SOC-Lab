@@ -1,0 +1,37 @@
+{
+  "expected_rule": "100533",
+  "title": "Registry value that disables Defender",
+  "origin": "synthetic: made up for this lab; field layout copied from the Wazuh v4.14.11 ruleset samples (ruleset/testing/tests/*.ini) as the eventchannel decoder delivers it",
+  "location": "EventChannel",
+  "event": {
+    "win": {
+      "system": {
+        "providerName": "Microsoft-Windows-Sysmon",
+        "eventID": "13",
+        "level": "4",
+        "task": "0",
+        "opcode": "0",
+        "keywords": "0x8000000000000000",
+        "systemTime": "2026-12-06T12:28:00.0000000Z",
+        "eventRecordID": "100028",
+        "processID": "3312",
+        "threadID": "4420",
+        "channel": "Microsoft-Windows-Sysmon/Operational",
+        "computer": "REXY",
+        "severityValue": "INFORMATION",
+        "message": "\"Registry value set:\r\nEventType: SetValue\r\nUtcTime: 2026-12-06 12:00:00.000\r\nProcessGuid: {4dc16835-0000-6130-0000-000000002000}\r\nProcessId: 6120\r\nImage: C:\\Windows\\regedit.exe\r\nTargetObject: HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows Defender\\DisableAntiSpyware\r\nDetails: DWORD (0x00000001)\r\nUser: REXY\\analyst\"",
+        "providerGuid": "{5770385f-c22a-43e0-bf4c-06f5698ffbd9}"
+      },
+      "eventdata": {
+        "eventType": "SetValue",
+        "utcTime": "2026-12-06 12:00:00.000",
+        "processGuid": "{4dc16835-0000-6130-0000-000000002000}",
+        "processId": "6120",
+        "image": "C:\\\\Windows\\\\regedit.exe",
+        "targetObject": "HKLM\\\\SOFTWARE\\\\Policies\\\\Microsoft\\\\Windows Defender\\\\DisableAntiSpyware",
+        "details": "DWORD (0x00000001)",
+        "user": "REXY\\\\analyst"
+      }
+    }
+  }
+}

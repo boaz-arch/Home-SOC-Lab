@@ -71,14 +71,25 @@ cd ~/home-soc-lab
 python3 tests/check_repo.py
 ```
 
-Built-in rule IDs can move between releases. The custom rules hang off these
-built-ins, so confirm they still exist in 4.14 (each command should print a match):
+Built-in rule IDs and group names can move between releases. The custom rules
+hang off them, so check that every parent (each `if_sid` outside 100500-100599
+and each `if_group` in `local_rules.xml`) exists in the new ruleset.
+`deploy_to_manager.sh` runs this check on every run, the dry run included, and
+stops if anything is missing. To run it on its own:
 
 ```bash
 C=single-node-wazuh.manager-1
-for id in 61603 61612 61615 61647 61648 61649 91802 62152 62154 92300 92307; do
-  docker exec $C grep -l "rule id=\"$id\"" -r /var/ossec/ruleset/rules >/dev/null && echo "ok $id" || echo "MISSING $id"
-done
+rm -rf /tmp/ruleset-rules && docker cp $C:/var/ossec/ruleset/rules /tmp/ruleset-rules
+./scripts/check_parents.sh /tmp/ruleset-rules       # exit 1 and "MISSING ..." if a parent is gone
+```
+
+Before an upgrade you can run it against the next release's ruleset straight
+from GitHub, without touching the manager:
+
+```bash
+git clone --depth 1 --branch v4.14.11 --filter=blob:none --sparse https://github.com/wazuh/wazuh.git /tmp/wazuh-src
+git -C /tmp/wazuh-src sparse-checkout set ruleset/rules
+./scripts/check_parents.sh /tmp/wazuh-src/ruleset/rules
 ```
 
 Then rerun the manual tests in [testing.md](testing.md).
